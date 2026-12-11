@@ -329,8 +329,13 @@ const { page } = Astro.props;
       padding: 12px 28px;
       gap: 4px;
     }
-    .quotation-sichuan.quotation-image { min-height: 240px; }
-    .quotation-sichuan.quotation-image .quote-inner { padding: 56px 24px 64px; gap: 20px; }
+    .quotation-sichuan.quotation-image { min-height: 290px; }
+    .quotation-sichuan.quotation-image .quote-paper {
+      background-image: url('/images/residences/sichuan-shu-mountains-mobile.webp');
+      background-size: cover;
+      background-position: center bottom;
+    }
+    .quotation-sichuan.quotation-image .quote-inner { padding: 52px 24px 112px; gap: 20px; }
     .quotation-sichuan blockquote { max-width: 300px; }
     .quotation-sichuan blockquote p { font-size: clamp(20px, 5.2vw, 26px); line-height: 1.85; }
     .quotation-sichuan .quote-credit { font-size: 9px; letter-spacing: .03em; }
