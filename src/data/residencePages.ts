@@ -46,7 +46,7 @@ export const sichuanBasinPage: ResidencePage = {
   titleLines: ['Sichuan', 'Basin'],
   subtitle: '四川盆地',
   quotationArt: 'sichuan',
-  quotationBackground: '/images/residences/sichuan-quotation-background.webp',
+  quotationBackground: '/images/residences/sichuan-shu-mountains.webp',
   heroImage: {
     imageBase: '/images/residences/sichuan-basin-hero',
     alt: '黑色背景中探出头部的小猪',
