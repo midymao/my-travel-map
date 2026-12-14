@@ -1,5 +1,5 @@
 ---
-title: 布拉迪斯拉夫
+title: 布拉迪斯拉发
 titleEn: Bratislava
 country: 斯洛伐克
 countryCode: SK

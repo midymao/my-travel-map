@@ -1,7 +1,7 @@
 ---
 title: 萨拉热窝
 titleEn: Sarajevo
-country: 波斯尼亚和黑塞哥维纳
+country: 波斯尼亚和黑塞哥维那
 countryCode: BA
 coords: [43.849, 18.356]
 date: "2024 Summer"

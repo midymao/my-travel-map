@@ -80,7 +80,7 @@ export const placeImages: Record<string, PlaceImage> = {
   },
   bratislava: {
     src: '/images/places/Bratislava.jpg',
-    alt: '布拉迪斯拉夫街头探出井盖的铜像',
+    alt: '布拉迪斯拉发街头探出井盖的铜像',
     position: '50% 0%',
     zoomOrigin: '50% 0%',
   },

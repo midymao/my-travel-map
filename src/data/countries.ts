@@ -13,7 +13,7 @@ export const numericByAlpha2: Record<string, number> = {
   SK: 703, // 斯洛伐克
   HU: 348, // 匈牙利
   RS: 688, // 塞尔维亚
-  BA: 70, // 波斯尼亚和黑塞哥维纳
+  BA: 70, // 波斯尼亚和黑塞哥维那
   MY: 458, // 马来西亚
   BN: 96, // 文莱
   KH: 116, // 柬埔寨
