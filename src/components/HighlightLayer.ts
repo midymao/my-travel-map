@@ -12,10 +12,13 @@ type CountryMap = Map<number, { code: string }>;
 
 const fillVertex = `
   attribute float highlightRegion;
+  uniform float hoverRegion;
+  uniform float hoverLift;
   varying float fillRegion;
   void main() {
     fillRegion = highlightRegion;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    float hovered = 1.0 - step(0.5, abs(highlightRegion - hoverRegion));
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position * (1.0 + hovered * hoverLift), 1.0);
   }
 `;
 const fillFragment = `
@@ -26,7 +29,7 @@ const fillFragment = `
   varying float fillRegion;
   void main() {
     float selected = 1.0 - step(0.5, abs(fillRegion - selectedRegion));
-    float alpha = mix(0.175, 0.24, selected);
+    float alpha = mix(0.48, 0.54, selected);
     alpha *= mix(1.0, 0.76, detail);
     alpha *= mix(1.0, 0.62, focused * (1.0 - selected));
     gl_FragColor = vec4(tint, alpha);
@@ -45,6 +48,10 @@ export class HighlightLayer extends Group {
   readonly uniqueSegmentCount: number;
   private readonly owners: Set<string>[] = [];
   private readonly selectedAttribute: InstancedBufferAttribute;
+  private readonly hoverAttribute: InstancedBufferAttribute;
+  private readonly hoverRegion = { value: 0 };
+  private readonly hoverLift = { value: 0 };
+  private hoverFrame = 0;
   private readonly pickers = new Map<HighlightFeature, Mesh>();
   private readonly pickMaterial = new MeshBasicMaterial({ visible: false });
   private readonly regionIds = new Map<string, number>();
@@ -75,13 +82,15 @@ export class HighlightLayer extends Group {
     this.geometry.setPositions(positions);
     this.selectedAttribute = new InstancedBufferAttribute(new Float32Array(this.owners.length), 1);
     this.geometry.setAttribute('instanceSelected', this.selectedAttribute);
+    this.hoverAttribute = new InstancedBufferAttribute(new Float32Array(this.owners.length), 1);
+    this.geometry.setAttribute('instanceHovered', this.hoverAttribute);
 
     // Three inexpensive passes share one geometry: a fine core and two soft
     // skirts. No full-screen bloom, additive glare, pulsing, or extra frame loop.
     const passes = [
       { width: 6, opacity: 0.025, color: '#669bb8', glow: true },
       { width: 3, opacity: 0.075, color: '#81b1c8', glow: true },
-      { width: 1.15, opacity: 0.82, color: '#9bc8da', glow: false },
+      { width: 1.15, opacity: 0.9, color: '#698291', glow: false },
     ];
     passes.forEach((pass, index) => {
       const material = new LineMaterial({
@@ -90,15 +99,20 @@ export class HighlightLayer extends Group {
       });
       material.uniforms.focused = this.focused;
       material.uniforms.selectedTint = { value: new Color('#c2dce6') };
-      material.vertexShader = `attribute float instanceSelected; varying float boundarySelected;\n${material.vertexShader}`
+      material.uniforms.hoverLift = this.hoverLift;
+      material.vertexShader = `attribute float instanceSelected; attribute float instanceHovered;
+        uniform float hoverLift; varying float boundarySelected;\n${material.vertexShader}`
         .replace('void main() {', `void main() {
-          boundarySelected = instanceSelected;`);
+          boundarySelected = max(instanceSelected, instanceHovered);`)
+        .replace('vec4( instanceStart, 1.0 )', 'vec4( instanceStart * (1.0 + instanceHovered * hoverLift), 1.0 )')
+        .replace('vec4( instanceEnd, 1.0 )', 'vec4( instanceEnd * (1.0 + instanceHovered * hoverLift), 1.0 )');
       material.fragmentShader = `uniform float focused; uniform vec3 selectedTint;
         varying float boundarySelected;\n${material.fragmentShader}`
         .replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );', `
           alpha *= mix(1.0, 0.72, focused * (1.0 - boundarySelected));
+          alpha *= mix(${pass.glow ? '0.0' : '0.46'}, 1.0, boundarySelected);
           ${pass.glow ? 'alpha *= exp(-3.5 * vUv.x * vUv.x);' : 'alpha *= 1.0 - smoothstep(0.55, 1.0, abs(vUv.x));'}
-          vec3 ink = mix(diffuseColor.rgb, selectedTint, boundarySelected * ${pass.glow ? '0.15' : '0.65'});
+          vec3 ink = mix(diffuseColor.rgb, selectedTint, boundarySelected);
           gl_FragColor = vec4(ink, alpha);`);
       const line = new LineSegments2(this.geometry, material);
       line.renderOrder = 20 + index;
@@ -142,7 +156,8 @@ export class HighlightLayer extends Group {
     if (!geometry) return;
     const material = new ShaderMaterial({
       uniforms: {
-        tint: { value: new Color('#55aee0') },
+        tint: { value: new Color('#24394a') },
+        hoverRegion: this.hoverRegion, hoverLift: this.hoverLift,
         focused: this.focused, detail: this.detail, selectedRegion: this.selectedRegion,
       },
       vertexShader: fillVertex, fragmentShader: fillFragment,
@@ -174,7 +189,35 @@ export class HighlightLayer extends Group {
     this.materials[2].linewidth = 1.15 + 0.25 * this.detail.value;
   }
 
+  setHover(code: string | null, reduceMotion: boolean) {
+    cancelAnimationFrame(this.hoverFrame);
+    const region = code ? this.regionIds.get(code) ?? 0 : 0;
+    const updateRegion = () => {
+      this.hoverRegion.value = region;
+      for (let i = 0; i < this.owners.length; i++) {
+        this.hoverAttribute.setX(i, code && this.owners[i].has(code) ? 1 : 0);
+      }
+      this.hoverAttribute.needsUpdate = true;
+    };
+    if (region) {
+      if (region !== this.hoverRegion.value) this.hoverLift.value = 0;
+      updateRegion();
+    }
+    const from = this.hoverLift.value;
+    const to = region && !reduceMotion ? 0.003 : 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / 145);
+      this.hoverLift.value = from + (to - from) * (1 - (1 - t) ** 3);
+      if (t < 1) this.hoverFrame = requestAnimationFrame(tick);
+      else if (!region) updateRegion();
+    };
+    if (from !== to) this.hoverFrame = requestAnimationFrame(tick);
+    else if (!region) updateRegion();
+  }
+
   dispose() {
+    if (this.hoverFrame) cancelAnimationFrame(this.hoverFrame);
     this.geometry.dispose();
     this.materials.forEach(material => material.dispose());
     this.fill?.geometry.dispose();

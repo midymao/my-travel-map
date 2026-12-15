@@ -1021,6 +1021,7 @@ const countries = [...groups.values()];
     let tilesOn = false;
     const highlightPolygons = buildHighlightPolygons(visitedFeatures, countryByNumeric, chinaProvinces);
     const highlights = new HighlightLayer(highlightPolygons, countryByNumeric);
+    let hoveredCountry: string | null = null;
     world.scene().add(highlights);
     let resumeTimer;
 
@@ -1035,6 +1036,13 @@ const countries = [...groups.values()];
         (f) => isProvinceHighlight(f) ? f.properties.name
           : countryByNumeric.get(Number(f.id))?.name || f.properties.name,
       )
+      .onCustomLayerHover((feature) => {
+        if (coarse) return;
+        const code = feature ? clickableCountryCode(feature, countryByNumeric) ?? null : null;
+        if (code === hoveredCountry) return;
+        hoveredCountry = code;
+        highlights.setHover(code, reduceMotion);
+      })
       .onCustomLayerClick((f) => {
         const code = clickableCountryCode(f, countryByNumeric);
         if (code) showCountry(code);
