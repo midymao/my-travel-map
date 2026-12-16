@@ -33,24 +33,8 @@ const { residence = false } = Astro.props;
   .home-loading[hidden], button[hidden] { display: none; }
   .home-loading[data-home-loading] {
     --loading-collage: url('/images/loading-collage-30-desktop.webp');
-    isolation: isolate;
-    overflow: hidden;
+    background: #28221d var(--loading-collage) center / cover no-repeat;
   }
-  .home-loading[data-home-loading]::before,
-  .home-loading[data-home-loading]::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: var(--loading-collage) center / contain no-repeat;
-  }
-  .home-loading[data-home-loading]::before {
-    z-index: -2;
-    background-size: cover;
-    filter: blur(24px) brightness(.72);
-    transform: scale(1.12);
-  }
-  .home-loading[data-home-loading]::after { z-index: -1; }
   @media (orientation: portrait) {
     .home-loading[data-home-loading] {
       --loading-collage: url('/images/loading-collage-30-portrait.webp');
