@@ -31,6 +31,31 @@ const { residence = false } = Astro.props;
   :global(html[data-home-loading-active="true"]) { overflow: hidden; }
   .home-loading { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #050505; color: #e5e9ed; }
   .home-loading[hidden], button[hidden] { display: none; }
+  .home-loading[data-home-loading] {
+    --loading-collage: url('/images/loading-collage-30-desktop.webp');
+    isolation: isolate;
+    overflow: hidden;
+  }
+  .home-loading[data-home-loading]::before,
+  .home-loading[data-home-loading]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--loading-collage) center / contain no-repeat;
+  }
+  .home-loading[data-home-loading]::before {
+    z-index: -2;
+    background-size: cover;
+    filter: blur(24px) brightness(.72);
+    transform: scale(1.12);
+  }
+  .home-loading[data-home-loading]::after { z-index: -1; }
+  @media (orientation: portrait) {
+    .home-loading[data-home-loading] {
+      --loading-collage: url('/images/loading-collage-30-portrait.webp');
+    }
+  }
   .loading-content { width: min(320px, calc(100vw - 48px)); text-align: center; }
   svg { width: 80px; height: 80px; margin-bottom: 20px; }
   .orbit { transform-origin: center; animation: orbit 6s linear infinite; will-change: transform; }
