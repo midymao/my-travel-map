@@ -354,6 +354,7 @@ var ThreeSlippyMapGlobe = /*#__PURE__*/function (_Group) {
     // in degrees, affects number of vertices in tiles
     _defineProperty(_this, "tileMargin", 0);
     _defineProperty(_this, "clearTiles", function () {
+      _this.residentTiles?.clear();
       Object.values(_classPrivateFieldGet2(_tilesMeta, _this)).forEach(function (l) {
         l.forEach(function (d) {
           if (d.obj) {
@@ -421,7 +422,7 @@ var ThreeSlippyMapGlobe = /*#__PURE__*/function (_Group) {
       }));
 
       // Remove upper layers
-      if (prevLevel > level) {
+      if (prevLevel > level && !this.residentTiles) {
         for (var l = level + 1; l <= prevLevel; l++) {
           _classPrivateFieldGet2(_tilesMeta, this)[l] && _classPrivateFieldGet2(_tilesMeta, this)[l].forEach(function (d) {
             if (d.obj) {
@@ -588,11 +589,29 @@ function _fetchNeededTiles() {
   });
   */
 
-  tiles.filter(function (d) {
-    return !d.obj && !(d.retryAfter > Date.now());
-  }).filter(_classPrivateFieldGet2(_isInView, this) || function () {
+  var visible = tiles.filter(d => this.residentTiles || !d.obj).filter(_classPrivateFieldGet2(_isInView, this) || function () {
     return true;
-  }).forEach(function (d) {
+  });
+  // Metadata entries are canonical per level/x/y across camera destinations.
+  // Touch shared tiles without changing their mesh, texture or fade clock.
+  if (this.residentTiles) {
+    for (const d of visible) {
+      this.residentTiles.delete(d);
+      this.residentTiles.set(d, true);
+    }
+    const limit = Math.max(this.residentTileLimit, visible.length);
+    for (const d of this.residentTiles.keys()) {
+      if (this.residentTiles.size <= limit) break;
+      this.residentTiles.delete(d);
+      if (d.obj) {
+        this.remove(d.obj);
+        _deallocate(d.obj);
+        delete d.obj;
+        d.loading = false;
+      }
+    }
+  }
+  visible.filter(d => !d.obj && !(d.retryAfter > Date.now())).forEach(function (d) {
     var x = d.x,
       y = d.y,
       lng = d.lng,
@@ -629,13 +648,13 @@ function _fetchNeededTiles() {
           tile.material.color = null;
           tile.material.needsUpdate = true;
           _this5.add(tile);
+          d.loading = false;
         } else {
           texture.dispose();
         }
-        d.loading = false;
       }, undefined, function () {
-        d.loading = false;
         if (d.obj === requestedTile) {
+          d.loading = false;
           _deallocate(requestedTile);
           delete d.obj;
           d.retryAfter = Date.now() + 5000;

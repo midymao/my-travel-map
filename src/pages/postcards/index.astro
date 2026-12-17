@@ -1,0 +1,253 @@
+---
+import Base from "../../layouts/Base.astro";
+import { postcards } from "../../data/postcards.mjs";
+const first = postcards[0];
+---
+
+<Base title="旅行明信片 · Midy's Adventure" description="选一张旅行明信片，等我写给你，或写几句话寄给我。">
+  <div class="postcards">
+    <nav class="groups" aria-label="明信片分组">
+      <button type="button" aria-pressed="true">国际 <i>International</i></button>
+      <button type="button" aria-pressed="false">国内 <i>Domestic</i></button>
+      <a href="#board">明信片墙 <i>Postcard Wall</i></a>
+    </nav>
+    <div id="domestic" hidden>Under design · 设计中</div>
+    <section class="desk" aria-label="挑选并寄送明信片">
+      <div class="album">
+        <figure>
+          <div class="stage">
+            <div class="flip"><div class="sheet">
+              <img id="cover-preview" src={first.fullImage} alt={first.scene} fetchpriority="high" />
+            </div></div>
+            <button class="sensor" type="button" hidden aria-label="开启姿态感应 · Enable tilt">◎</button>
+          </div>
+          <figcaption id="cover-title"><b>{first.destination}</b> · <span>{first.title}</span></figcaption>
+        </figure>
+        <fieldset class="covers">
+          <legend class="visually-hidden">封面</legend>
+          <div class="cover-grid">
+            {postcards.map((card, index) => (
+              <label title={card.title}>
+                <input type="radio" name="cover" value={card.id} aria-label={card.destination + " · " + card.title} checked={index === 0} />
+                <img src={"/images/postcard-thumbs/" + card.id + ".webp"} alt="" loading="lazy" decoding="async" />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="paper">
+        <form id="postcard-form">
+          <fieldset class="modes">
+            <legend class="visually-hidden">选择明信片用途</legend>
+            <label><input type="radio" name="kind" value="request" checked /><span>收一张 <i>Receive</i></span></label>
+            <label><input type="radio" name="kind" value="message" /><span>寄一张 <i>Send</i></span></label>
+          </fieldset>
+          <section id="request-fields">
+
+            <label class="field">邮箱 · Email
+              <input name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required />
+            </label>
+            <small>仅用于寄送 · Used only for delivery</small>
+          </section>
+          <section id="message-fields" hidden>
+
+            <label class="field">署名（选填） · Name (optional)
+              <input name="name" type="text" maxlength="32" placeholder="留空则显示为匿名旅人" disabled />
+            </label>
+            <label class="field">写点什么 · Your message
+              <textarea name="message" rows="5" maxlength="800" required disabled></textarea>
+            </label>
+            <label class="consent">
+              <input type="checkbox" name="publish" disabled />
+              <span>审核后公开 · Share after review <small>署名与内容所有人可见 · Visible to everyone</small></span>
+            </label>
+          </section>
+          <button class="send" type="submit" disabled>寄给我 · Send it to me</button>
+          <p class="status" id="form-status" role="status"></p>
+          <noscript><p>开启 JavaScript 后即可提交明信片和查看看板。</p></noscript>
+        </form>
+      </div>
+    </section>
+
+    <section id="board" class="board" aria-labelledby="board-title">
+      <h2 id="board-title">明信片墙</h2>
+      <p id="board-status" role="status">正在读取明信片…</p>
+      <div id="board-items" class="board-items"></div>
+      <button type="button" id="board-more" hidden>加载更多</button>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import { postcards } from "../../data/postcards.mjs";
+  import { postcardApi, renderPostcard } from "../../components/postcard-client.mjs";
+
+  import { setupAlbum } from "../../components/postcard-album.mjs";
+  const selectedCover = setupAlbum(postcards);
+
+  const form = document.querySelector<HTMLFormElement>("#postcard-form")!;
+  const status = document.querySelector("#form-status")!;
+  const send = form.querySelector<HTMLButtonElement>(".send")!;
+  let kind = "request";
+  let draftId = crypto.randomUUID();
+  const modes = form.querySelectorAll<HTMLInputElement>('input[name="kind"]');
+  function updateMode() {
+    kind = form.querySelector<HTMLInputElement>('input[name="kind"]:checked')!.value;
+    for (const mode of ["request", "message"]) {
+      const fields = form.querySelector<HTMLElement>(`#${mode}-fields`)!;
+      fields.hidden = kind !== mode;
+      fields.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")
+        .forEach((field) => { field.disabled = fields.hidden; });
+    }
+    send.textContent = kind === "request" ? "寄给我 · Send it to me" : "寄出 · Post it";
+  }
+  modes.forEach((mode) => mode.addEventListener("change", updateMode));
+  const newDraft = () => { draftId = crypto.randomUUID(); status.textContent = ""; };
+  form.addEventListener("input", newDraft);
+  document.querySelector(".covers")!.addEventListener("change", newDraft);
+  send.disabled = false;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const fields = new FormData(form);
+    const publish = fields.has("publish");
+    const payload = { ...Object.fromEntries(fields), id: draftId, cover: selectedCover().id, publish };
+    send.disabled = true;
+    const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      '.covers input, #postcard-form input:not(:disabled), #postcard-form textarea:not(:disabled)',
+    ));
+    controls.forEach((control) => { control.disabled = true; });
+    status.textContent = "正在提交…";
+    try {
+      await postcardApi("", payload);
+      status.textContent = kind === "request" ? "申请已收到，请留意你的邮箱。"
+        : publish ? "明信片已寄到站长收件箱，审核通过后会出现在墙上。"
+        : "明信片已寄到站长的私人收件箱。";
+      form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=email], input[type=text], textarea")
+        .forEach((field) => { field.value = ""; });
+      form.querySelector<HTMLInputElement>('input[name="publish"]')!.checked = false;
+      draftId = crypto.randomUUID();
+    } catch (error) {
+      status.textContent = (error as Error).message;
+    } finally {
+      controls.forEach((control) => { control.disabled = false; });
+      send.disabled = false;
+    }
+  });
+
+  const board = document.querySelector("#board-items")!;
+  const boardStatus = document.querySelector("#board-status")!;
+  const more = document.querySelector<HTMLButtonElement>("#board-more")!;
+  let next = "";
+  async function loadBoard() {
+    more.disabled = true;
+    boardStatus.textContent = "正在读取明信片…";
+    try {
+      const data = await postcardApi(`/board?before=${encodeURIComponent(next)}`);
+      data.items.forEach((item: Parameters<typeof renderPostcard>[0]) => board.append(renderPostcard(item)));
+      next = data.next ?? "";
+      more.hidden = !next;
+      more.textContent = "加载更多";
+      boardStatus.textContent = board.childElementCount ? "" : "还没有公开的明信片。";
+    } catch (error) {
+      boardStatus.textContent = (error as Error).message;
+      more.textContent = "重试";
+      more.hidden = false;
+    } finally {
+      more.disabled = false;
+    }
+  }
+  more.addEventListener("click", loadBoard);
+  void loadBoard();
+</script>
+
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Noto+Serif+SC:wght@400;600&display=swap");
+  :global(.page-content:has(.postcards)) { max-width: 1160px; padding-inline: clamp(1rem, 4vw, 3.5rem); }
+  .postcards { --ink: #31271e; --muted: #685747; --paper: #f8efdf; --accent: #a13b29; }
+  .intro { margin-bottom: clamp(2rem, 5vw, 4rem); }
+  h1, h2 { font-family: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif; }
+  h1 { margin: 0; font-size: clamp(2.7rem, 6.4vw, 5.25rem); font-weight: 650; }
+  .intro p { color: #c6b9a8; max-width: 40ch; line-height: 1.8; }
+  .intro a { color: #ffb39a; text-underline-offset: 0.25em; }
+  .desk { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1.25rem; align-items: start; }
+  .paper { border-radius: 1rem; overflow: hidden; }
+  figure { margin: 0 0 1.5rem; }
+  figcaption { padding-top: 0.75rem; font-size: 1.125rem; color: #f8dfc7; }
+  fieldset { min-inline-size: 0; border: 0; margin: 0; padding: 0; }
+  .covers legend { margin:0; padding:0; }
+  legend span { float: right; color: #bbab9b; font-size: 0.85rem; }
+  .cover-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 0.4rem; }
+  .cover-grid label, .modes label { position: relative; cursor: pointer; }
+  .cover-grid input, .modes input, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cover-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.35rem; opacity: 0.72; }
+  .cover-grid label:hover img, .cover-grid input:checked + img, .cover-grid input:focus-visible + img { opacity: 1; }
+  .cover-grid input:checked + img { outline: 2px solid #ffae90; outline-offset: -2px; }
+  .cover-grid input:focus-visible + img, .modes input:focus-visible + span { outline: 2px dashed currentColor; outline-offset: -3px; }
+  .paper { padding: clamp(1.1rem, 4vw, 2.65rem); background: var(--paper); color: var(--ink); }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; padding: 0.3rem; background: #e8dbca; border-radius: 0.6rem; }
+  .modes span { display: block; text-align: center; padding: 0.65rem 0.2rem; border-radius: 0.4rem; }
+  .modes input:checked + span { background: #fff9ee; font-weight: 650; }
+  h2 { margin: 1.5rem 0 0.5rem; font-size: clamp(1.65rem, 3vw, 2.4rem); }
+  .paper p, .paper small { color: var(--muted); line-height: 1.6; }
+  .field { display: grid; gap: 0.45rem; margin: 1rem 0 0.45rem; }
+  .field :is(input, textarea) { box-sizing: border-box; width: 100%; border: 1px solid #baaa98; border-radius: 0.4rem; font: inherit; padding: 0.7rem; background: #fffaf1; color: var(--ink); }
+  textarea { resize: vertical; }
+  .consent { display: flex; align-items: start; gap: 0.45rem; margin-top: 1rem; cursor: pointer; }
+  .consent input { accent-color: var(--accent); }
+  small { display: block; }
+  button { font: inherit; cursor: pointer; border-radius: 0.4rem; padding: 0.7rem 1rem; border: 1px solid transparent; }
+  button:disabled { opacity: 0.6; cursor: wait; }
+  .send { background: var(--accent); color: white; width: 100%; margin-top: 1.3rem; }
+  .status { margin-bottom: 0; }
+  .status:empty, #board-status:empty { display: none; }
+  .board { margin-top: clamp(3rem, 8vw, 6rem); scroll-margin-top: 1.25rem; }
+  .board > p { color: #c6b9a8; }
+  .board-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 1rem; margin-top: 1rem; }
+  .board-items :global(article) { background: var(--paper); color: var(--ink); border-radius: 0.65rem; overflow: hidden; }
+  .board-items :global(img) { display: block; width: 100%; aspect-ratio: 4 / 3; background: #211a14; object-fit: contain; }
+  .board-items :global(p) { margin: 0.85rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+  .board-items :global(.byline) { color: var(--muted); font-size: 0.85rem; }
+  #board-more { margin-top: 1rem; background: #29211c; color: #f8e4d3; border-color: #514032; }
+  @media (max-width: 760px) { .desk { grid-template-columns: 1fr; } }
+
+  :global(body:has(.postcards)) { background:#0B0A09; }
+  :global(.page-content:has(.postcards)) {max-width:1320px;padding:clamp(1rem,3vw,3rem);}
+  .postcards {--paper:#F7EEDD;--ink:#33261F;--accent:#A13A2A;font-family:"Noto Serif SC",SimSun,serif;}
+  .postcards [hidden] {display:none!important;}
+  i,.groups,#domestic,figcaption b {font-family:"Cormorant Garamond","Noto Serif SC",Georgia,serif;}
+  i {font-size:.92em;}
+  .groups {display:flex;align-items:center;gap:.55rem;margin-bottom:1.6rem;border-bottom:1px solid #43372e;padding-bottom:.8rem;flex-wrap:wrap;}
+  .groups button,.groups a {background:transparent;color:#cbb9a8;border:1px solid transparent;text-decoration:none;padding:.55rem .8rem;}
+  .groups button[aria-pressed=true] {color:#f7eedd;border-color:#896750;background:#241c17;}
+  .groups a {margin-left:auto;}
+  #domestic {display:grid;place-items:center;min-height:60vh;color:#cbb9a8;font-size:1.4rem;}
+  .desk {grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:clamp(1rem,2.5vw,2.5rem);}
+  .album {min-width:0;display:grid;gap:1.1rem;}
+  .album figure {margin:0;display:grid;gap:.9rem;min-width:0;}
+  .stage {position:relative;isolation:isolate;overflow:clip;touch-action:none;aspect-ratio:4/3;}
+  .flip,.sheet {position:absolute;inset:0;}
+  .sheet img {display:block;width:100%;height:100%;object-fit:contain;}
+  .album figcaption {padding:0;}
+  figcaption {text-align:center;font-size:clamp(.85rem,1.3vw,1.15rem);letter-spacing:.035em;}
+  figcaption b {letter-spacing:.13em;font-weight:500;}
+  .sensor {position:absolute;right:0;bottom:0;border:1px solid #b89c7d;background:#211b16;color:#f7eedd;min-width:44px;min-height:44px;}
+  .cover-grid {grid-template-columns:repeat(9,minmax(0,1fr));gap:8px;}
+  .cover-grid label {display:block;perspective:300px;border-radius:4px;}
+  .cover-grid img {opacity:1;box-sizing:border-box;border:1px solid #cfac8a77;box-shadow:0 2px 0 #080706;transition:transform .16s;}
+  .cover-grid label::after {content:"";position:absolute;inset:0;border-radius:4px;pointer-events:none;box-shadow:inset 0 1px 1px #fff6;opacity:.7;}
+  .cover-grid label:has(:checked) img {transform:translateY(2px);outline:2px solid #F0A080;}
+  .cover-grid label:has(:checked)::after {box-shadow:inset 0 3px 6px #27180fd9;}
+  @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+    .cover-grid label:hover:not(:has(:checked)) img {transform:rotateY(var(--turn,0deg)) scale(1.08);transition-duration:35ms;}
+    .cover-grid label:hover:not(:has(:checked))::after {background:linear-gradient(112deg,transparent 30%,#fff5,transparent 65%);animation:sweep .45s both;}
+  }
+  @keyframes sweep {from{transform:scaleX(.35) translateX(-80%);opacity:0;}50%{opacity:.7;}to{transform:scaleX(.35) translateX(80%);opacity:0;}}
+  .paper {border-radius:4px;box-shadow:0 10px 24px #0003;}
+  #postcard-form {display:grid;grid-template-columns:minmax(0,1fr);}
+  #postcard-form section {grid-area:2/1;}
+  #postcard-form section[hidden] {display:block!important;visibility:hidden;pointer-events:none;}
+  .modes {grid-row:1;}
+  @media(max-width:800px) {.desk{grid-template-columns:minmax(0,1fr);}.cover-grid{grid-template-columns:repeat(5,minmax(0,1fr));}.groups{gap:.25rem;}.groups button,.groups a{padding:.4rem .35rem;}}
+  @media(prefers-reduced-motion:reduce){.sheet{transform:none!important;}.cover-grid img{transition:none;}}
+</style>

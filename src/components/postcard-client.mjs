@@ -1,0 +1,47 @@
+import { postcards } from "../data/postcards.mjs";
+
+export async function postcardApi(path, payload, token) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (payload) headers["Content-Type"] = "application/json";
+  let response;
+  try {
+    response = await fetch(`/api/postcards${path}`, {
+      method: payload ? "POST" : "GET",
+      headers,
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+    if (response.headers.get("content-type")?.includes("application/json")) {
+      const data = await response.json();
+      if (response.ok) return data;
+      throw new Error(data.error);
+    }
+  } catch (error) {
+    if (response) throw error;
+  }
+  throw new Error("无法连接明信片服务，请稍后再试。");
+}
+
+export function renderPostcard(item) {
+  const article = document.createElement("article");
+  const cover = postcards.find(({ id }) => id === item.cover);
+  if (cover) {
+    const img = document.createElement("img");
+    img.src = cover.image;
+    img.alt = cover.title;
+    img.loading = "lazy";
+    article.append(img);
+  }
+  const metadata = document.createElement("p");
+  metadata.className = "byline";
+  const date = new Date(item.created_at).toLocaleDateString("zh-CN");
+  metadata.textContent = [cover?.title, item.name || (item.kind === "request" ? null : "匿名旅人"), date]
+    .filter(Boolean).join(" · ");
+  article.append(metadata);
+  if (item.message) {
+    const message = document.createElement("p");
+    message.textContent = item.message;
+    article.append(message);
+  }
+  return article;
+}

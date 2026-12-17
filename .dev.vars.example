@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local Wrangler development.
+SMTP_PASSWORD="replace-with-163-client-authorization-code"
+POSTCARD_ADMIN_TOKEN="replace-with-your-random-admin-token"
+POSTCARD_SITE_URL="https://your-website.example"

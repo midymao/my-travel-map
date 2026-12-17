@@ -184,6 +184,45 @@ test('tiles fully behind the opaque globe stay cached and are visible after rota
   }
 });
 
+test('overlapping Hungary and Serbia views retain uploaded meshes through a coarser flight level', async () => {
+  const frames = [];
+  const originalRequest = globalThis.requestAnimationFrame, originalCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = fn => frames.push(fn);
+  globalThis.cancelAnimationFrame = () => {};
+  const urls = [];
+  const tiles = new SurfaceTiles(100.06, {
+    day: new Texture(), anisotropy: 1, order: -70, reduceMotion: false,
+    canUpload: () => true, loadImage: async url => { urls.push(url); return { width: 256, height: 256 }; },
+  }, { minLevel: 5, maxLevel: 5 });
+  tiles.residentTiles = new Map();
+  tiles.residentTileLimit = 512;
+  tiles.tileUrl = (x, y, z) => `${z}/${x}/${y}`;
+  const camera = new PerspectiveCamera(45, 1.5, 0.1, 2000);
+  async function visit(lat, lng) {
+    camera.position.setFromSphericalCoords(125, (90 - lat) * Math.PI / 180, lng * Math.PI / 180);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    tiles.updatePov(camera);
+    await new Promise(resolve => setImmediate(resolve));
+    while (frames.length) frames.shift()(performance.now());
+  }
+  try {
+    await visit(47, 19);
+    const before = tiles.children.filter(mesh => mesh.userData.surfaceTile);
+    assert.ok(before.length > 0);
+    tiles.minLevel = tiles.maxLevel = 4;
+    await visit(46, 20);
+    tiles.minLevel = tiles.maxLevel = 5;
+    await visit(44, 21);
+    assert.ok(before.every(mesh => tiles.children.includes(mesh)));
+    assert.equal(new Set(urls).size, urls.length);
+  } finally {
+    tiles.dispose();
+    globalThis.requestAnimationFrame = originalRequest;
+    globalThis.cancelAnimationFrame = originalCancel;
+  }
+});
+
 test('tile engine uses the shared async loader, retries failures, and drops late results after disposal', async () => {
   const originalRequest = globalThis.requestAnimationFrame, originalCancel = globalThis.cancelAnimationFrame;
   const originalNow = Date.now;

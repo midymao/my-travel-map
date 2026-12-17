@@ -1,0 +1,147 @@
+---
+import Base from "../../layouts/Base.astro";
+---
+
+<Base title="明信片收件箱 · Midy's Adventure">
+  <meta slot="head" name="robots" content="noindex" />
+  <h1>明信片收件箱</h1>
+  <form id="unlock">
+    <label>管理密钥 <input name="token" type="password" required autocomplete="off" /></label>
+    <button type="submit">打开收件箱</button>
+  </form>
+  <p id="inbox-status" role="status"></p>
+  <div id="inbox-items"></div>
+  <button type="button" id="inbox-more" hidden>加载更多</button>
+</Base>
+
+<script>
+  import { postcardApi, renderPostcard } from "../../components/postcard-client.mjs";
+
+  const form = document.querySelector<HTMLFormElement>("#unlock")!;
+  const password = form.querySelector<HTMLInputElement>("input")!;
+  const unlock = form.querySelector<HTMLButtonElement>("button")!;
+  const status = document.querySelector("#inbox-status")!;
+  const items = document.querySelector("#inbox-items")!;
+  const more = document.querySelector<HTMLButtonElement>("#inbox-more")!;
+  type Entry = Parameters<typeof renderPostcard>[0] & {
+    id: string; email: string; reply: string | null; replied_at: string | null; visibility: string; send_state: string;
+  };
+  let token = "";
+  let next = "";
+
+  function render(item: Entry) {
+    const article = renderPostcard(item);
+    const detail = document.createElement("p");
+    const action = document.createElement("button");
+    const feedback = document.createElement("p");
+    feedback.setAttribute("role", "status");
+    article.append(detail);
+    action.type = "button";
+    if (item.kind === "request") {
+      detail.textContent = `${item.replied_at ? "已寄出" : "待回信"} · ${item.email}`;
+      if (item.replied_at) {
+        const sent = document.createElement("p");
+        sent.textContent = item.reply;
+        article.append(sent);
+        return article;
+      }
+      const label = document.createElement("label");
+      label.textContent = "回信内容";
+      const reply = document.createElement("textarea");
+      reply.rows = 4;
+      reply.maxLength = 1500;
+      reply.value = item.reply ?? "";
+      reply.readOnly = Boolean(item.reply);
+      label.append(reply);
+      action.textContent = "寄出回信";
+      action.addEventListener("click", async () => {
+        if (!reply.value.trim()) {
+          reply.focus();
+          feedback.textContent = "请填写回信内容。";
+          return;
+        }
+        action.disabled = true;
+        reply.readOnly = true;
+        feedback.textContent = "正在寄送…";
+        try {
+          await postcardApi(`/inbox/${item.id}/reply`, { reply: reply.value }, token);
+          detail.textContent = `已寄出 · ${item.email}`;
+          feedback.textContent = "邮件服务已接收这封回信。";
+          action.remove();
+        } catch (error) {
+          feedback.textContent = (error as Error).message;
+          reply.readOnly = Boolean(item.reply);
+          action.disabled = false;
+        }
+      });
+      article.append(label, action, feedback);
+      if (item.send_state === "sending" || item.send_state === "uncertain") {
+        action.disabled = true;
+        reply.readOnly = true;
+        feedback.textContent = "发送中或投递结果待确认，请先核查邮箱。";
+      }
+    } else {
+      const labels: Record<string, string> = { pending: "申请公开 · 待审核", public: "已公开", private: "私人来信" };
+      detail.textContent = labels[item.visibility];
+      if (item.visibility === "pending" || item.visibility === "public") {
+        const publish = item.visibility === "pending";
+        action.textContent = publish ? "通过并公开" : "从看板撤下";
+        action.addEventListener("click", async () => {
+          action.disabled = true;
+          try {
+            const visibility = publish ? "public" : "private";
+            await postcardApi(`/inbox/${item.id}/visibility`, { visibility }, token);
+            article.replaceWith(render({ ...item, visibility }));
+          } catch (error) {
+            feedback.textContent = (error as Error).message;
+            action.disabled = false;
+          }
+        });
+        article.append(action, feedback);
+      }
+    }
+    return article;
+  }
+
+  async function load(reset = false) {
+    unlock.disabled = true;
+    more.disabled = true;
+    if (reset) {
+      token = password.value.trim();
+      next = "";
+      more.hidden = true;
+      items.replaceChildren();
+    }
+    status.textContent = "正在读取收件箱…";
+    try {
+      const data = await postcardApi(`/inbox?before=${encodeURIComponent(next)}`, undefined, token);
+      password.value = "";
+      data.items.forEach((item: Entry) => items.append(render(item)));
+      next = data.next ?? "";
+      more.hidden = !next;
+      status.textContent = items.childElementCount ? "" : "收件箱暂时为空。";
+    } catch (error) {
+      status.textContent = (error as Error).message;
+    } finally {
+      unlock.disabled = false;
+      more.disabled = false;
+    }
+  }
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void load(true);
+  });
+  more.addEventListener("click", () => void load());
+</script>
+
+<style>
+  form { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; }
+  button, input, :global(#inbox-items textarea) { font: inherit; padding: 0.55rem; border-radius: 0.35rem; color: inherit; border: 1px solid #5c5248; background: #29221c; }
+  button, :global(#inbox-items button) { cursor: pointer; }
+  #inbox-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 1rem; margin-bottom: 1rem; align-items: start; }
+  #inbox-items :global(article) { border: 1px solid #3d352d; border-radius: 0.5rem; background: #1a1612; padding: 1rem; }
+  #inbox-items :global(img) { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #100d0b; }
+  #inbox-items :global(p) { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #inbox-items :global(textarea) { display: block; width: 100%; box-sizing: border-box; margin: 0.4rem 0 0.75rem; }
+  #inbox-items :global(button) { font: inherit; color: inherit; padding: 0.55rem; background: #653225; border: 0; border-radius: 0.35rem; }
+</style>

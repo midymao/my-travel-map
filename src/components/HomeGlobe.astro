@@ -690,7 +690,6 @@ const countries = [...groups.values()];
   import cityCardPreviews from "../data/cityCardPreviews.json";
   import { ImageLoader, TextureLoader, TOUCH, Vector3 } from "three";
   import { SurfaceTiles } from "./SurfaceTiles";
-  import { TileViewCache } from "./TileViewCache";
   import { TileImageCache, waitForPreloadIdle } from "./TileImageCache";
   import { TilePriority } from "./TilePriority";
   import { countryTilePlan, overviewTilePlan } from "./countryTilePlan";
@@ -1017,7 +1016,6 @@ const countries = [...groups.values()];
     ).features.filter(isVisited);
 
     let selectedCode = null;
-    let detailViewKey = "free";
     let tilesOn = false;
     const highlightPolygons = buildHighlightPolygons(visitedFeatures, countryByNumeric, chinaProvinces);
     const highlights = new HighlightLayer(highlightPolygons, countryByNumeric, reduceMotion);
@@ -1065,6 +1063,8 @@ const countries = [...groups.values()];
     let interacting = false;
     let mouseCoasting = false;
     let detailAfter = 0;
+    let flightUntil = 0;
+    const countryFlight = () => !!selectedCode && performance.now() < flightUntil && !interacting && !zooming && !mouseCoasting;
     let settleTimer: ReturnType<typeof setTimeout>;
     const cameraBusy = () => interacting || zooming || mouseCoasting || performance.now() < detailAfter;
     const imageCache = new TileImageCache(coarse ? 48 * 1024 * 1024 : 96 * 1024 * 1024);
@@ -1085,7 +1085,7 @@ const countries = [...groups.values()];
       day: dayTexture,
       anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
       reduceMotion,
-      canUpload: () => !cameraBusy(),
+      canUpload: () => !cameraBusy() || countryFlight(),
       loadImage: loadTileImage,
       uploadTexture: (texture: Texture) => {
         const started = recordTileWork ? performance.now() : 0;
@@ -1100,20 +1100,14 @@ const countries = [...groups.values()];
       { minLevel: overviewLevel, maxLevel: overviewLevel },
     );
     overview.curvatureResolution = 1;
-    const detailCache = new TileViewCache<SurfaceTiles>(() => {
-      const view = new SurfaceTiles(100.06,
-        { ...surfaceOptions, order: -70, onResidencyChange: () => detailCache.trim() },
-        { maxLevel: 17 },
-      );
-      view.curvatureResolution = 0.75;
-      view.thresholds = Array.from({ length: 24 }, (_, i) =>
-        (coarse ? 16 : 32) / 2 ** i,
-      );
-      view.visible = false;
-      world.scene().add(view);
-      return view;
-    }, coarse ? 3 : 6, coarse ? 512 : 2048);
-    let satellite: SurfaceTiles | undefined;
+    const satellite = new SurfaceTiles(100.06,
+      { ...surfaceOptions, order: -70, uploadBudget: 1 }, { maxLevel: 17 });
+    satellite.residentTiles = new Map();
+    satellite.residentTileLimit = coarse ? 512 : 2048;
+    satellite.curvatureResolution = 0.75;
+    satellite.thresholds = Array.from({ length: 24 }, (_, i) => (coarse ? 16 : 32) / 2 ** i);
+    satellite.visible = false;
+    world.scene().add(satellite);
     overview.visible = false;
     const globeScene = world.scene();
     globeScene.add(overview);
@@ -1136,6 +1130,7 @@ const countries = [...groups.values()];
     imageCache.configure({ paused: pauseBackground, score: tile => priorities.rank(tile) }, coarse ? 4 : 6);
     let tileTimer: ReturnType<typeof setTimeout> | undefined;
     let lastTileUpdate = 0;
+    let lastFlightDetail = -Infinity;
     function deferDetails(ms: number) {
       detailAfter = performance.now() + ms;
       clearTimeout(settleTimer);
@@ -1153,34 +1148,46 @@ const countries = [...groups.values()];
         if (!tileSourceReady || !entered || !introComplete) return;
         const moving = cameraBusy();
         root.dataset.tileMotion = moving ? "moving" : "settled";
-        if (moving) return;
+        const flying = countryFlight();
+        if (moving && !flying) return;
         const started = recordTileWork ? performance.now() : 0;
-        priorities.update(world.camera());
+        if (!flying) priorities.update(world.camera());
         overview.visible = true;
         if (!tilesOn) overview.tileUrl = TILE_URL;
         overview.updatePov(world.camera());
         overview.resumeUploads();
         tilesOn = true;
+        if (flying) {
+          // A modest intermediate LOD fills the corridor without requesting
+          // country-resolution imagery at every passing camera position.
+          if (satellite.visible && altNow() < 1.35 && performance.now() - lastFlightDetail >= 400) {
+            lastFlightDetail = performance.now();
+            const maxLevel = satellite.maxLevel;
+            try {
+              satellite.maxLevel = overviewLevel + 2;
+              satellite.updatePov(world.camera());
+            } finally {
+              satellite.maxLevel = maxLevel;
+            }
+          }
+          satellite.resumeUploads();
+          return;
+        }
         root.dataset.surface = "satellite";
         root.dataset.overviewTiles = String(overview.loadedTileCount);
         root.dataset.detailTiles = String(satellite?.loadedTileCount ?? 0);
         const needsDetail = altNow() < 1.35;
         if (needsDetail) {
-          satellite = detailCache.activate(detailViewKey);
+          satellite.visible = true;
           if (!satellite.tileUrl) satellite.tileUrl = TILE_URL;
           satellite.updatePov(world.camera());
           satellite.resumeUploads();
         } else {
           // Hiding the detail layer must not destroy a previously visited view.
-          detailCache.hide();
+          satellite.visible = false;
         }
-        detailCache.trim();
         root.dataset.tileLevel = String(needsDetail ? satellite!.level : overviewLevel);
-        root.dataset.cachedViews = String(detailCache.size);
-        root.dataset.cachedTiles = String(detailCache.residentTiles);
-        root.dataset.viewCacheHits = String(detailCache.hits);
-        root.dataset.viewCacheMisses = String(detailCache.misses);
-        root.dataset.viewCacheEvictions = String(detailCache.evictions);
+        root.dataset.cachedTiles = String(satellite.residentTileCount);
         recordTileWork?.("瓦片视野更新", started);
       }, Math.max(0, 150 - (performance.now() - lastTileUpdate)));
     }
@@ -1273,14 +1280,13 @@ const countries = [...groups.values()];
     controls.addEventListener("change", () => {
       const altitude = altNow();
       highlights.setZoom(altitude);
-      if (!cameraBusy()) updateTiles();
+      if (!cameraBusy() || countryFlight()) updateTiles();
       controls.autoRotateSpeed =
         0.35 * Math.min(1, Math.max(0.12, altitude / 2.4));
     });
 
     let targetLogAltitude = 0;
     let lastZoomTime = 0;
-    let flightUntil = 0;
     const wheelResponse = 15.5;
     const maxWheelLead = 0.65;
     const wheelNotch = 120;
@@ -1552,7 +1558,6 @@ const countries = [...groups.values()];
       syncChips();
       applyPolygonStyle();
       stopRotation();
-      detailViewKey = `country:${code}`;
       prepareCountry(c);
       flyTo(viewFor(c));
       root.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
@@ -1674,7 +1679,6 @@ const countries = [...groups.values()];
           if (cityCardTransition === animation) clearCityCardTransition();
         };
       }
-      detailViewKey = `country:${code}`;
       if (!keepCountryView && !changingCity) {
         prepareCountry(c);
         flyTo(viewFor(c));
@@ -1704,15 +1708,18 @@ const countries = [...groups.values()];
       priorities.update(world.camera(), priorityTiles, true);
       priorityTiles.sort((a, b) => priorities.rank(b) - priorities.rank(a));
       root.dataset.preloadPriority = country.code;
-      if (!tileSourceReady || pov.altitude >= 1.35) return;
+      if (!tileSourceReady) return;
       const camera = world.camera().clone();
       const position = world.getCoords(pov.lat, pov.lng, pov.altitude);
       camera.position.set(position.x, position.y, position.z);
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
-      const view = detailCache.prepare(`country:${country.code}`);
-      if (!view.tileUrl) view.tileUrl = TILE_URL;
-      view.updatePov(camera);
+      if (!overview.tileUrl) overview.tileUrl = TILE_URL;
+      overview.updatePov(camera);
+      if (pov.altitude >= 1.35) return;
+      satellite.visible = true;
+      if (!satellite.tileUrl) satellite.tileUrl = TILE_URL;
+      satellite.updatePov(camera);
     }
 
     root.addEventListener("click", (e) => {
