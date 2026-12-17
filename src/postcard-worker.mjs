@@ -52,14 +52,15 @@ async function submit(request, env, body) {
       !["request", "message"].includes(kind)) return fail("请选择一张明信片。", 400);
   const email = kind === "request" ? clean(body.email) : null;
   const name = kind === "message" ? clean(body.name) : null;
-  const message = kind === "message" ? clean(body.message) : null;
+  const message = kind === "message" ? clean(body.message) : clean(body.note) || null;
   const visibility = kind === "message" && body.publish === true ? "pending" : "private";
   if (email !== null && (email.length > 254 || !/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email))) {
     return fail("请输入有效的邮箱地址。", 400);
   }
-  if (message !== null && (!message || message.length > 800 || name.length > 32)) {
-    return fail("请填写 1–800 字的留言，署名最多 32 字。", 400);
+  if (kind === "message" && (!message || message.length > 200 || name.length > 32)) {
+    return fail("正文限 1–200 字，署名最多 32 字。", 400);
   }
+  if (kind === "request" && message && message.length > 800) return fail("留言最多 800 字。", 400);
   const db = env.POSTCARDS;
   if (await db.prepare("SELECT id FROM postcards WHERE id = ?").bind(id).first()) return json({ ok: true });
   const hour = Math.floor(Date.now() / 3_600_000);

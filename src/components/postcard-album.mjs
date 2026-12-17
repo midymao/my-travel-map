@@ -1,4 +1,4 @@
-export function setupAlbum(cards) {
+export function setupAlbum(cards, onSelect = (card) => {}) {
   const get = (selector) => document.querySelector(selector);
   const stage = get(".stage");
   const sheet = get(".sheet");
@@ -47,7 +47,7 @@ export function setupAlbum(cards) {
       const b = ((e.beta-zero[1]+540)%360-180)/30;
       gyroX = clamp(a*Math.cos(angle)+b*Math.sin(angle));
       gyroY = clamp(b*Math.cos(angle)-a*Math.sin(angle));
-      if (!touching && !stage.closest("[hidden]")) aim(gyroX,gyroY);
+      if (!touching) aim(gyroX,gyroY);
     }
     if (typeof orientation.requestPermission === "function") {
       sensor.hidden = false;
@@ -58,17 +58,11 @@ export function setupAlbum(cards) {
       };
     } else window.addEventListener("deviceorientation",follow);
   }
-  const buttons = document.querySelectorAll(".groups button");
-  buttons.forEach((button,index) => button.onclick = () => {
-    buttons.forEach((b) => b.setAttribute("aria-pressed",String(b===button)));
-    for (const selector of [".desk",".board",".groups a"]) get(selector).hidden = index===1;
-    get("#domestic").hidden = index===0;
-    aim(0,0);
-  });
   get(".covers").onchange = async (e) => {
     const card = cards.find(c => c.id === e.target.value);
     const ticket = ++version;
     selected = card;
+    onSelect(card);
     animation?.cancel();
     flipping = true;
     aim(0,0);
@@ -92,6 +86,7 @@ export function setupAlbum(cards) {
     } catch {
       if (ticket === version && !next.naturalWidth) {
         selected = cards.find(c => image.getAttribute("src") === c.fullImage) ?? cards[0];
+        onSelect(selected);
         get(`input[value="${selected.id}"]`).checked = true;
       }
     } finally { if (ticket === version) { flipping = false; aim(gyroX,gyroY); } }

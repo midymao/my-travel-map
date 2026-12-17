@@ -6,12 +6,6 @@ const first = postcards[0];
 
 <Base title="旅行明信片 · Midy's Adventure" description="选一张旅行明信片，等我写给你，或写几句话寄给我。">
   <div class="postcards">
-    <nav class="groups" aria-label="明信片分组">
-      <button type="button" aria-pressed="true">国际 <i>International</i></button>
-      <button type="button" aria-pressed="false">国内 <i>Domestic</i></button>
-      <a href="#board">明信片墙 <i>Postcard Wall</i></a>
-    </nav>
-    <div id="domestic" hidden>Under design · 设计中</div>
     <section class="desk" aria-label="挑选并寄送明信片">
       <div class="album">
         <figure>
@@ -37,6 +31,10 @@ const first = postcards[0];
       </div>
 
       <div class="paper">
+        <div class="postage">
+          <div class="postmark"><span>{first.title}</span><time></time></div>
+          <img class="stamp" src={first.image} alt={first.title} />
+        </div>
         <form id="postcard-form">
           <fieldset class="modes">
             <legend class="visually-hidden">选择明信片用途</legend>
@@ -46,9 +44,13 @@ const first = postcards[0];
           <section id="request-fields">
 
             <label class="field">邮箱 · Email
-              <input name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required />
+              <input name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required aria-describedby="email-error" />
             </label>
             <small>仅用于寄送 · Used only for delivery</small>
+            <small id="email-error" role="status"></small>
+            <label class="field">想说的话（选填） · A note (optional)
+              <textarea name="note" rows="3" maxlength="800"></textarea>
+            </label>
           </section>
           <section id="message-fields" hidden>
 
@@ -56,7 +58,8 @@ const first = postcards[0];
               <input name="name" type="text" maxlength="32" placeholder="留空则显示为匿名旅人" disabled />
             </label>
             <label class="field">写点什么 · Your message
-              <textarea name="message" rows="5" maxlength="800" required disabled></textarea>
+              <textarea name="message" rows="3" maxlength="200" required disabled></textarea>
+              <small class="counter">0 / 200</small>
             </label>
             <label class="consent">
               <input type="checkbox" name="publish" disabled />
@@ -84,7 +87,16 @@ const first = postcards[0];
   import { postcardApi, renderPostcard } from "../../components/postcard-client.mjs";
 
   import { setupAlbum } from "../../components/postcard-album.mjs";
-  const selectedCover = setupAlbum(postcards);
+  const stamp = document.querySelector<HTMLImageElement>(".stamp")!;
+  function syncStamp(card: typeof firstCard) {
+    stamp.src = card.image;
+    stamp.alt = card.title;
+    document.querySelector(".postmark span")!.textContent = card.title;
+    document.querySelector(".postmark time")!.textContent = new Date().toLocaleDateString("sv-SE");
+  }
+  const firstCard = postcards[0];
+  syncStamp(firstCard);
+  const selectedCover = setupAlbum(postcards, syncStamp);
 
   const form = document.querySelector<HTMLFormElement>("#postcard-form")!;
   const status = document.querySelector("#form-status")!;
@@ -92,6 +104,16 @@ const first = postcards[0];
   let kind = "request";
   let draftId = crypto.randomUUID();
   const modes = form.querySelectorAll<HTMLInputElement>('input[name="kind"]');
+  const email = form.querySelector<HTMLInputElement>('[name=email]')!;
+  const message = form.querySelector<HTMLTextAreaElement>('[name=message]')!;
+  function validate() {
+    const validEmail = email.validity.valid && /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email.value);
+    const invalid = kind === "request" && !!email.value && !validEmail;
+    email.setAttribute("aria-invalid", String(invalid));
+    form.querySelector("#email-error")!.textContent = invalid ? "请检查邮箱 · Check email" : "";
+    form.querySelector(".counter")!.textContent = message.value.length + " / 200";
+    send.disabled = kind === "request" ? !validEmail : !message.value.trim() || message.value.length > 200;
+  }
   function updateMode() {
     kind = form.querySelector<HTMLInputElement>('input[name="kind"]:checked')!.value;
     for (const mode of ["request", "message"]) {
@@ -101,14 +123,16 @@ const first = postcards[0];
         .forEach((field) => { field.disabled = fields.hidden; });
     }
     send.textContent = kind === "request" ? "寄给我 · Send it to me" : "寄出 · Post it";
+    validate();
   }
   modes.forEach((mode) => mode.addEventListener("change", updateMode));
   const newDraft = () => { draftId = crypto.randomUUID(); status.textContent = ""; };
-  form.addEventListener("input", newDraft);
+  form.addEventListener("input", () => { newDraft(); validate(); });
   document.querySelector(".covers")!.addEventListener("change", newDraft);
-  send.disabled = false;
+  validate();
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (send.disabled) return;
     const fields = new FormData(form);
     const publish = fields.has("publish");
     const payload = { ...Object.fromEntries(fields), id: draftId, cover: selectedCover().id, publish };
@@ -120,18 +144,24 @@ const first = postcards[0];
     status.textContent = "正在提交…";
     try {
       await postcardApi("", payload);
-      status.textContent = kind === "request" ? "申请已收到，请留意你的邮箱。"
-        : publish ? "明信片已寄到站长收件箱，审核通过后会出现在墙上。"
-        : "明信片已寄到站长的私人收件箱。";
-      form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=email], input[type=text], textarea")
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        await document.querySelector(".postmark")!.animate([
+          {transform:"scale(1.6) rotate(-16deg)",opacity:.2},{transform:"scale(.95) rotate(-9deg)",opacity:1}
+        ],{duration:230}).finished;
+        await form.closest(".paper")!.animate([
+          {transform:"none",opacity:1},{transform:"translate(12%, -36px) rotate(5deg) scale(.68)",opacity:0}
+        ],{duration:360,easing:"ease-in"}).finished;
+      }
+      status.textContent = publish ? "已寄出 Posted · 审核后上墙 · Awaiting review" : "已寄出 Posted";
+      form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(`#${kind}-fields input:not([type=checkbox]), #${kind}-fields textarea`)
         .forEach((field) => { field.value = ""; });
-      form.querySelector<HTMLInputElement>('input[name="publish"]')!.checked = false;
+      if (kind === "message") form.querySelector<HTMLInputElement>('input[name="publish"]')!.checked = false;
       draftId = crypto.randomUUID();
     } catch (error) {
       status.textContent = (error as Error).message;
     } finally {
       controls.forEach((control) => { control.disabled = false; });
-      send.disabled = false;
+      validate();
     }
   });
 
@@ -163,7 +193,6 @@ const first = postcards[0];
 
 <style>
   @import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Noto+Serif+SC:wght@400;600&display=swap");
-  :global(.page-content:has(.postcards)) { max-width: 1160px; padding-inline: clamp(1rem, 4vw, 3.5rem); }
   .postcards { --ink: #31271e; --muted: #685747; --paper: #f8efdf; --accent: #a13b29; }
   .intro { margin-bottom: clamp(2rem, 5vw, 4rem); }
   h1, h2 { font-family: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif; }
@@ -192,7 +221,15 @@ const first = postcards[0];
   .paper p, .paper small { color: var(--muted); line-height: 1.6; }
   .field { display: grid; gap: 0.45rem; margin: 1rem 0 0.45rem; }
   .field :is(input, textarea) { box-sizing: border-box; width: 100%; border: 1px solid #baaa98; border-radius: 0.4rem; font: inherit; padding: 0.7rem; background: #fffaf1; color: var(--ink); }
-  textarea { resize: vertical; }
+  .field :is(input,textarea) {border:0;border-radius:0;border-bottom:1px solid #99836b;background:transparent;padding:.25rem .1rem;line-height:1.8rem;resize:none;}
+  .field textarea {background:repeating-linear-gradient(transparent 0 calc(1.8rem - 1px),#bca98b 0 1.8rem);padding-block:0;border:0;}
+  .field :is(input,textarea):focus-visible {outline:2px solid #a13a2a;outline-offset:3px;}
+  #email-error {color:#963326;}
+  .counter {justify-self:end;font-variant-numeric:tabular-nums;}
+  .postage {display:flex;justify-content:flex-end;align-items:center;margin-bottom:1rem;}
+  .stamp {width:80px;height:64px;object-fit:cover;padding:5px;background:#fffaf1;mask:radial-gradient(circle at 3px 3px,transparent 2px,#000 2.6px) -3px -3px/8px 8px,linear-gradient(#000 0 0) center/calc(100% - 8px) calc(100% - 8px) no-repeat;}
+  .postmark {border:3px double currentColor;border-radius:50%;width:72px;height:72px;display:grid;align-content:center;text-align:center;line-height:1.25;color:#80513ed9;transform:rotate(-9deg);margin-right:-7px;z-index:1;font-size:.78rem;}
+  .postmark time {font-size:.65rem;letter-spacing:.04em;}
   .consent { display: flex; align-items: start; gap: 0.45rem; margin-top: 1rem; cursor: pointer; }
   .consent input { accent-color: var(--accent); }
   small { display: block; }
@@ -212,20 +249,27 @@ const first = postcards[0];
   @media (max-width: 760px) { .desk { grid-template-columns: 1fr; } }
 
   :global(body:has(.postcards)) { background:#0B0A09; }
-  :global(.page-content:has(.postcards)) {max-width:1320px;padding:clamp(1rem,3vw,3rem);}
+  :global(.page-content:has(.postcards)) {
+    max-width:1320px;
+    padding: .75rem clamp(1rem,3vw,3rem) clamp(1rem,3vw,3rem);
+  }
   .postcards {--paper:#F7EEDD;--ink:#33261F;--accent:#A13A2A;font-family:"Noto Serif SC",SimSun,serif;}
   .postcards [hidden] {display:none!important;}
-  i,.groups,#domestic,figcaption b {font-family:"Cormorant Garamond","Noto Serif SC",Georgia,serif;}
+  i,figcaption b {font-family:"Cormorant Garamond","Noto Serif SC",Georgia,serif;}
   i {font-size:.92em;}
-  .groups {display:flex;align-items:center;gap:.55rem;margin-bottom:1.6rem;border-bottom:1px solid #43372e;padding-bottom:.8rem;flex-wrap:wrap;}
-  .groups button,.groups a {background:transparent;color:#cbb9a8;border:1px solid transparent;text-decoration:none;padding:.55rem .8rem;}
-  .groups button[aria-pressed=true] {color:#f7eedd;border-color:#896750;background:#241c17;}
-  .groups a {margin-left:auto;}
-  #domestic {display:grid;place-items:center;min-height:60vh;color:#cbb9a8;font-size:1.4rem;}
   .desk {grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:clamp(1rem,2.5vw,2.5rem);}
   .album {min-width:0;display:grid;gap:1.1rem;}
-  .album figure {margin:0;display:grid;gap:.9rem;min-width:0;}
-  .stage {position:relative;isolation:isolate;overflow:clip;touch-action:none;aspect-ratio:4/3;}
+  .album figure {margin:0;display:grid;gap:clamp(.9rem,2.5vw,2.25rem);min-width:0;}
+  .stage {
+    position:relative;
+    isolation:isolate;
+    overflow:visible;
+    touch-action:none;
+    aspect-ratio:4/3;
+    max-height:max(0px, calc(100svh - var(--site-header-height) - 4rem));
+    /* Leave room for the corners to extend beyond the stage during tilt. */
+    margin:clamp(.5rem,1.5vw,1.25rem) clamp(.4rem,2.5vw,2.25rem) 0;
+  }
   .flip,.sheet {position:absolute;inset:0;}
   .sheet img {display:block;width:100%;height:100%;object-fit:contain;}
   .album figcaption {padding:0;}
@@ -248,6 +292,6 @@ const first = postcards[0];
   #postcard-form section {grid-area:2/1;}
   #postcard-form section[hidden] {display:block!important;visibility:hidden;pointer-events:none;}
   .modes {grid-row:1;}
-  @media(max-width:800px) {.desk{grid-template-columns:minmax(0,1fr);}.cover-grid{grid-template-columns:repeat(5,minmax(0,1fr));}.groups{gap:.25rem;}.groups button,.groups a{padding:.4rem .35rem;}}
+  @media(max-width:800px) {.desk{grid-template-columns:minmax(0,1fr);}.cover-grid{grid-template-columns:repeat(5,minmax(0,1fr));}}
   @media(prefers-reduced-motion:reduce){.sheet{transform:none!important;}.cover-grid img{transition:none;}}
 </style>
