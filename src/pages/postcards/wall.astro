@@ -59,7 +59,17 @@ import { postcards } from "../../data/postcards.mjs";
       get("nav").hidden=!after&&!page;
       prev.disabled=!page;next.disabled=!after;
       get("#notice").textContent=!items.length&&city.value?"该城市暂无公开明信片。":"";
-    }catch(e){if(ticket===epoch){get("#notice").textContent=(e as Error).message;get("header").hidden=false;prev.disabled=!page;}}
+    }catch(e){
+      if(ticket!==epoch)return;
+      const message=(e as Error).message;
+      if(message==="明信片服务尚未启用。"&&!items.length&&!city.value&&!page){
+        get("#notice").textContent="";
+        return;
+      }
+      get("#notice").textContent=message;
+      get("header").hidden=false;
+      prev.disabled=!page;
+    }
   }
   city.onchange=()=>{page=0;cursors=[""];void load();};
   next.onclick=()=>{cursors[++page]=after;void load();};prev.onclick=()=>{page--;void load();};
