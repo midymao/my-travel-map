@@ -85,23 +85,28 @@ async function submit(request, env, body) {
 async function list(db, url, admin) {
   const before = url.searchParams.get("before");
   const fields = admin ? "id, cover, kind, email, name, message, visibility, created_at, replied_at, reply, send_state"
-    : "id, cover, name, message, created_at";
+    : "id, cover, name, message, created_at, reply, (SELECT COUNT(*) FROM postcard_stamps WHERE postcard = postcards.id) AS likes";
   const filters = admin ? [] : ["visibility = 'public'"];
   let args = [];
+  const size = admin ? 24 : 16;
+  if (!admin && url.searchParams.get("city")) {
+    filters.push("cover = ?");
+    args.push(url.searchParams.get("city"));
+  }
   if (before) {
     const [date, id] = before.split("|");
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(date) || !uuid.test(id ?? "")) {
       return fail("无效的分页位置。", 400);
     }
     filters.push("(created_at, id) < (?, ?)");
-    args = [date, id];
+    args.push(date, id);
   }
   const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
   const { results } = await db.prepare(`SELECT ${fields} FROM postcards ${where}
-    ORDER BY created_at DESC, id DESC LIMIT 25`).bind(...args).all();
-  const items = results.slice(0, 24);
+    ORDER BY created_at DESC, id DESC LIMIT ${size + 1}`).bind(...args).all();
+  const items = results.slice(0, size);
   const last = items.at(-1);
-  return json({ items, next: results.length > 24 ? `${last.created_at}|${last.id}` : null });
+  return json({ items, next: results.length > size ? `${last.created_at}|${last.id}` : null });
 }
 
 async function replyToRequest(env, id, body, sendMail) {
@@ -169,9 +174,22 @@ return {
         const body = await readBody(request);
         if (!body) return fail("提交内容无效或过长。", 400);
         if (path === "/api/postcards") return await submit(request, env, body);
-        const match = path.match(/^\/api\/postcards\/inbox\/([0-9a-f-]{36})\/(visibility|reply)$/i);
+        const stamp = path.match(/^\/api\/postcards\/board\/([0-9a-f-]{36})\/stamp$/i);
+        if (stamp) {
+          const visitor = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.POSTCARD_ADMIN_TOKEN + "/stamp/" + (request.headers.get("cf-connecting-ip") ?? "local")));
+          await env.POSTCARDS.prepare("INSERT OR IGNORE INTO postcard_stamps SELECT id, ? FROM postcards WHERE id = ? AND visibility = 'public' AND kind = 'message'").bind(visitor,stamp[1]).run();
+          const count = await env.POSTCARDS.prepare("SELECT (SELECT COUNT(*) FROM postcard_stamps WHERE postcard = postcards.id) AS likes FROM postcards WHERE id = ? AND visibility = 'public'").bind(stamp[1]).first();
+          return count ? json(count) : fail("明信片已撤下。",404);
+        }
+        const match = path.match(/^\/api\/postcards\/inbox\/([0-9a-f-]{36})\/(visibility|reply|wall-reply)$/i);
         if (admin && match) {
           const [, id, action] = match;
+          if (action === "wall-reply") {
+            const reply = clean(body.reply);
+            if (!reply || reply.length > 1500) return fail("请填写 1–1500 字回复。",400);
+            const result = await env.POSTCARDS.prepare("UPDATE postcards SET reply = ? WHERE id = ? AND kind = 'message' AND visibility = 'public'").bind(reply,id).run();
+            return result.meta.changes ? json({ok:true}) : fail("请先公开明信片。",409);
+          }
           if (action === "reply") return await replyToRequest(env, id, body, sendMail);
           if (!["public", "private"].includes(body.visibility)) return fail("审核操作无效。", 400);
           const result = await env.POSTCARDS.prepare(`UPDATE postcards SET visibility = ?

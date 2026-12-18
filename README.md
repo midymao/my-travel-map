@@ -58,7 +58,7 @@ Feel free to check [our documentation](https://docs.astro.build) or jump into ou
 
 ### 163 邮箱发信
 
-当前线上地址使用 Cloudflare Pages。项目根目录的 `functions/api/postcards/` 提供 Pages Functions 入口，需随源码一起提交并重新部署。Pages 项目的生产环境需设置 `SMTP_PASSWORD`、`POSTCARD_ADMIN_TOKEN`、`POSTCARD_SITE_URL`，并在 Settings → Bindings 中添加名为 `POSTCARDS` 的 D1 绑定。D1 数据库需应用 migrations 中的两份 SQL 迁移。Pages 的静态构建命令为 `npm run build`，输出目录为 `dist`，Functions 由 Pages 在部署时编译。以上 Workers 部署命令适用于独立 Workers 部署。
+当前线上地址使用 Cloudflare Pages。项目根目录的 `functions/api/postcards/` 提供 Pages Functions 入口，需随源码一起提交并重新部署。Pages 项目的生产环境需设置 `SMTP_PASSWORD`、`POSTCARD_ADMIN_TOKEN`、`POSTCARD_SITE_URL`，并在 Settings → Bindings 中添加名为 `POSTCARDS` 的 D1 绑定。D1 数据库需应用 migrations 中的全部 SQL 迁移（包括明信片墙邮戳迁移 `0003_postcard_stamps.sql`）。Pages 的静态构建命令为 `npm run build`，输出目录为 `dist`，Functions 由 Pages 在部署时编译。以上 Workers 部署命令适用于独立 Workers 部署。
 
 固定发件人及回复地址为 `midymao@163.com`，连接 `smtp.163.com:465`，全程使用 TLS。授权码配置在后端 Secret `SMTP_PASSWORD` 中。本地可以参考 `.dev.vars.example` 创建 `.dev.vars`。原有的 Resend 密钥及 POSTCARD_FROM 配置已停止使用。
 

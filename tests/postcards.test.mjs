@@ -16,6 +16,7 @@ function setup(t, sendMail = async () => {}) {
   t.after(() => sqlite.close());
   sqlite.exec(readFileSync(new URL("../migrations/0001_postcards.sql", import.meta.url), "utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0002_smtp_delivery.sql", import.meta.url), "utf8"));
+  sqlite.exec(readFileSync(new URL("../migrations/0003_postcard_stamps.sql", import.meta.url), "utf8"));
   const db = {
     prepare(sql) {
       return {

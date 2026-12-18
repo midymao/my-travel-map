@@ -9,6 +9,19 @@ export function setupAlbum(cards, onSelect = (card) => {}) {
   let selected = cards[0], version = 0, animation, flipping = false;
   let x = 0, y = 0, targetX = 0, targetY = 0, frame = 0;
   let gyroX = 0, gyroY = 0, touching = false;
+  const prepared = new Map();
+  function prepare(url, priority = "low") {
+    if (prepared.has(url)) return prepared.get(url);
+    const resource = new Image();
+    resource.fetchPriority = priority;
+    resource.src = url;
+    const pending = resource.decode().then(() => true, () => {
+      prepared.delete(url);
+      return false;
+    });
+    prepared.set(url, pending);
+    return pending;
+  }
   function paint() {
     frame = 0;
     x += (targetX - x) * .16;
@@ -66,17 +79,25 @@ export function setupAlbum(cards, onSelect = (card) => {}) {
     animation?.cancel();
     flipping = true;
     aim(0,0);
-    const next = new Image();
-    next.src = card.fullImage;
+    let ready = false;
+    let revealed = false;
+    const download = prepare(card.fullImage, "high").then(success => {
+      ready = success;
+      if (success && revealed && ticket === version) image.src = card.fullImage;
+    });
+    let previewReady = false;
+    void prepare(card.image, "high").then(success => {
+      previewReady = success;
+      if (success && !ready && revealed && ticket === version) image.src = card.image;
+    });
     try {
-      await next.decode();
-      if (ticket !== version) return;
       const fade = reduced.matches;
       const face = (angle,opacity) => fade ? {opacity} : {transform:`perspective(800px) rotateY(${angle}deg)`};
       animation = flip.animate([face(0,1),face(90,0)],{duration:fade?90:250,fill:"forwards",easing:"ease-in"});
       await animation.finished;
       if (ticket !== version) return;
-      image.src = card.fullImage;
+      revealed = true;
+      image.src = ready ? card.fullImage : previewReady ? card.image : e.target.nextElementSibling.src;
       image.alt = card.scene;
       get("#cover-title b").textContent = card.destination;
       get("#cover-title span").textContent = card.title;
@@ -84,14 +105,18 @@ export function setupAlbum(cards, onSelect = (card) => {}) {
       animation = flip.animate([face(-90,0),face(0,1)],{duration:fade?90:250,easing:"ease-out"});
       await animation.finished;
     } catch {
-      if (ticket === version && !next.naturalWidth) {
-        selected = cards.find(c => image.getAttribute("src") === c.fullImage) ?? cards[0];
-        onSelect(selected);
-        get(`input[value="${selected.id}"]`).checked = true;
-      }
+      // A later selection can interrupt this animation.
     } finally { if (ticket === version) { flipping = false; aim(gyroX,gyroY); } }
+    await download;
   };
   for (const tile of document.querySelectorAll(".cover-grid label")) {
+    const card = cards.find(c => c.id === tile.querySelector("input").value);
+    let hoverTimer;
+    tile.addEventListener("pointerenter", () => {
+      hoverTimer = setTimeout(() => { void prepare(card.fullImage); }, 100);
+    });
+    tile.addEventListener("pointerleave", () => { clearTimeout(hoverTimer); });
+    tile.addEventListener("focusin", () => { void prepare(card.fullImage); });
     tile.onpointerenter = tile.onpointermove = e => {
       if (e.pointerType !== "mouse" || reduced.matches) return;
       const r = tile.getBoundingClientRect();

@@ -83,6 +83,24 @@ import Base from "../../layouts/Base.astro";
     } else {
       const labels: Record<string, string> = { pending: "申请公开 · 待审核", public: "已公开", private: "私人来信" };
       detail.textContent = labels[item.visibility];
+      if (item.visibility === "public") {
+        const reply = document.createElement("textarea");
+        reply.setAttribute("aria-label","站长公开回复");
+        reply.placeholder = "站长公开回复";
+        reply.maxLength = 1500;
+        reply.value = item.reply ?? "";
+        const save = document.createElement("button");
+        save.textContent = "保存公开回复";
+        save.onclick = async () => {
+          save.disabled = true;
+          try {
+            await postcardApi(`/inbox/${item.id}/wall-reply`,{reply:reply.value},token);
+            feedback.textContent = "回复已上墙。";
+          } catch(error) { feedback.textContent = (error as Error).message; }
+          finally { save.disabled = false; }
+        };
+        article.append(reply,save);
+      }
       if (item.visibility === "pending" || item.visibility === "public") {
         const publish = item.visibility === "pending";
         action.textContent = publish ? "通过并公开" : "从看板撤下";

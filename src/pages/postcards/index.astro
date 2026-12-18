@@ -5,6 +5,7 @@ const first = postcards[0];
 ---
 
 <Base title="旅行明信片 · Midy's Adventure" description="选一张旅行明信片，等我写给你，或写几句话寄给我。">
+  <link slot="head" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Noto+Serif+SC:wght@400;600&display=swap" media="print" onload="this.media='all'" />
   <div class="postcards">
     <section class="desk" aria-label="挑选并寄送明信片">
       <div class="album">
@@ -73,18 +74,13 @@ const first = postcards[0];
       </div>
     </section>
 
-    <section id="board" class="board" aria-labelledby="board-title">
-      <h2 id="board-title">明信片墙</h2>
-      <p id="board-status" role="status">正在读取明信片…</p>
-      <div id="board-items" class="board-items"></div>
-      <button type="button" id="board-more" hidden>加载更多</button>
-    </section>
+    <a class="wall-link" href="/postcards/wall/">明信片墙 · Postcard Wall ↗</a>
   </div>
 </Base>
 
 <script>
   import { postcards } from "../../data/postcards.mjs";
-  import { postcardApi, renderPostcard } from "../../components/postcard-client.mjs";
+  import { postcardApi } from "../../components/postcard-client.mjs";
 
   import { setupAlbum } from "../../components/postcard-album.mjs";
   const stamp = document.querySelector<HTMLImageElement>(".stamp")!;
@@ -165,34 +161,13 @@ const first = postcards[0];
     }
   });
 
-  const board = document.querySelector("#board-items")!;
-  const boardStatus = document.querySelector("#board-status")!;
-  const more = document.querySelector<HTMLButtonElement>("#board-more")!;
-  let next = "";
-  async function loadBoard() {
-    more.disabled = true;
-    boardStatus.textContent = "正在读取明信片…";
-    try {
-      const data = await postcardApi(`/board?before=${encodeURIComponent(next)}`);
-      data.items.forEach((item: Parameters<typeof renderPostcard>[0]) => board.append(renderPostcard(item)));
-      next = data.next ?? "";
-      more.hidden = !next;
-      more.textContent = "加载更多";
-      boardStatus.textContent = board.childElementCount ? "" : "还没有公开的明信片。";
-    } catch (error) {
-      boardStatus.textContent = (error as Error).message;
-      more.textContent = "重试";
-      more.hidden = false;
-    } finally {
-      more.disabled = false;
-    }
+  if (location.hash === "#write") {
+    form.querySelector<HTMLInputElement>('[value="message"]')!.click();
+    message.focus();
   }
-  more.addEventListener("click", loadBoard);
-  void loadBoard();
 </script>
 
 <style>
-  @import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Noto+Serif+SC:wght@400;600&display=swap");
   .postcards { --ink: #31271e; --muted: #685747; --paper: #f8efdf; --accent: #a13b29; }
   .intro { margin-bottom: clamp(2rem, 5vw, 4rem); }
   h1, h2 { font-family: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif; }
@@ -238,14 +213,7 @@ const first = postcards[0];
   .send { background: var(--accent); color: white; width: 100%; margin-top: 1.3rem; }
   .status { margin-bottom: 0; }
   .status:empty, #board-status:empty { display: none; }
-  .board { margin-top: clamp(3rem, 8vw, 6rem); scroll-margin-top: 1.25rem; }
-  .board > p { color: #c6b9a8; }
-  .board-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 1rem; margin-top: 1rem; }
-  .board-items :global(article) { background: var(--paper); color: var(--ink); border-radius: 0.65rem; overflow: hidden; }
-  .board-items :global(img) { display: block; width: 100%; aspect-ratio: 4 / 3; background: #211a14; object-fit: contain; }
-  .board-items :global(p) { margin: 0.85rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
-  .board-items :global(.byline) { color: var(--muted); font-size: 0.85rem; }
-  #board-more { margin-top: 1rem; background: #29211c; color: #f8e4d3; border-color: #514032; }
+  .wall-link {display:inline-block;margin:2rem 0;color:#ecd1b7;text-underline-offset:.3em;}
   @media (max-width: 760px) { .desk { grid-template-columns: 1fr; } }
 
   :global(body:has(.postcards)) { background:#0B0A09; }

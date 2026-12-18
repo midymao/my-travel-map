@@ -1,0 +1,139 @@
+---
+import Base from "../../layouts/Base.astro";
+import { postcards } from "../../data/postcards.mjs";
+---
+<Base title="明信片墙 · Postcard Wall">
+  <section class="wall" aria-label="明信片墙">
+    <header hidden><h1>明信片墙 <i>Postcard Wall</i></h1>
+      <select aria-label="按城市筛选"><option value="">全部城市</option>{postcards.map(c=><option value={c.id}>{c.title}</option>)}</select>
+    </header>
+    <p role="status" id="notice"></p>
+    <div class="pins"></div>
+    <nav hidden aria-label="翻页"><button id="prev">上一页</button> <button id="next">下一页</button></nav>
+    <a class="blank" href="/postcards/#write"><span>✎</span> 写一张 <i>Post it</i></a>
+    <dialog aria-label="阅读明信片">
+      <article class="back"><button class="close" aria-label="关闭">×</button>
+        <h2></h2><p class="body"></p><small class="author"></small>
+        <blockquote hidden></blockquote>
+        <footer><button class="left" aria-label="上一张">←</button><button class="like"></button><button class="right" aria-label="下一张">→</button></footer>
+        <small role="status" class="feedback"></small>
+      </article>
+    </dialog>
+  </section>
+</Base>
+<script>
+  import { postcards } from "../../data/postcards.mjs";
+  import { postcardApi } from "../../components/postcard-client.mjs";
+  type Card = {id:string;cover:string;message:string;name:string;reply:string;likes:number};
+  const get = <T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(".wall "+s)!;
+  const dialog=get<HTMLDialogElement>("dialog"), pins=get(".pins"), city=get<HTMLSelectElement>("select");
+  const next=get<HTMLButtonElement>("#next"),prev=get<HTMLButtonElement>("#prev"),like=get<HTMLButtonElement>(".like");
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  const cover=(card:Card)=>postcards.find(c=>c.id===card.cover)!;
+  let items:Card[]=[], index=0, cursors=[""], page=0, after="", epoch=0, closing=false;
+  const stamped=new Set<string>();
+  function render(){
+    pins.replaceChildren();
+    pins.classList.toggle("few",items.length<8);
+    items.forEach((card,i)=>{
+      const tile=document.createElement("button"),img=document.createElement("img"),tag=document.createElement("span");
+      tile.className="tile";
+      tile.style.setProperty("--rotation",((parseInt(card.id.slice(0,8),16)%801)/100-4)+"deg");
+      tile.style.setProperty("--delay",(items.length<2?0:i*620/(items.length-1))+"ms");
+      img.src=cover(card).image;img.alt=cover(card).title;
+      tag.textContent=(card.name||"匿名旅人")+" · "+cover(card).title;
+      tile.append(img,tag);
+      if(card.reply){const seal=document.createElement("b");seal.className="seal";seal.textContent="回";tile.append(seal);}
+      tile.onclick=()=>open(i);pins.append(tile);
+    });
+  }
+  async function load(){
+    const ticket=++epoch;
+    prev.disabled=next.disabled=true;
+    get("#notice").textContent="正在读取…";
+    try{
+      const data=await postcardApi("/board?"+new URLSearchParams({city:city.value,before:cursors[page]}));
+      if(ticket!==epoch)return;
+      items=data.items;after=data.next||"";render();
+      get("header").hidden=!items.length&&!city.value&&!page;
+      get("nav").hidden=!after&&!page;
+      prev.disabled=!page;next.disabled=!after;
+      get("#notice").textContent=!items.length&&city.value?"该城市暂无公开明信片。":"";
+    }catch(e){if(ticket===epoch){get("#notice").textContent=(e as Error).message;get("header").hidden=false;prev.disabled=!page;}}
+  }
+  city.onchange=()=>{page=0;cursors=[""];void load();};
+  next.onclick=()=>{cursors[++page]=after;void load();};prev.onclick=()=>{page--;void load();};
+  function read(i:number){
+    index=i;const c=items[i];
+    get("h2").textContent=cover(c).title;get(".body").textContent=c.message;get(".author").textContent=c.name||"匿名旅人 · Anonymous";
+    get("blockquote").hidden=!c.reply;get("blockquote").textContent="站长回复 · "+(c.reply||"");
+    like.textContent=(stamped.has(c.id)?"已盖戳":"盖个戳")+" · "+c.likes;like.disabled=stamped.has(c.id);
+    get<HTMLButtonElement>(".left").disabled=i===0;get<HTMLButtonElement>(".right").disabled=i===items.length-1;
+    get(".feedback").textContent="";
+  }
+  function frames(){
+    const tile=pins.children[index].getBoundingClientRect(),box=dialog.getBoundingClientRect();
+    return [{transform:`translate(${tile.x+tile.width/2-box.x-box.width/2}px,${tile.y+tile.height/2-box.y-box.height/2}px) scale(${tile.width/box.width})`,opacity:.1},
+      {transform:"perspective(900px) rotateY(89deg) scale(.84)",opacity:.6,offset:.48},{transform:"none",opacity:1}];
+  }
+  async function flight(reverse:boolean){
+    if(reduced.matches)return;
+    const back=get(".back"),front=document.createElement("img");
+    front.src=cover(items[index]).image;front.alt="";
+    front.style.cssText="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#f7eedd;pointer-events:none";
+    back.prepend(front);
+    const sequence=frames();
+    const faces=[{opacity:1,offset:0},{opacity:1,offset:.47},{opacity:0,offset:.48},{opacity:0,offset:1}];
+    const options={duration:reverse?260:350,direction:reverse?"reverse" as const:"normal" as const,fill:"both" as const};
+    const face=front.animate(faces,options),travel=back.animate(sequence,options);
+    await travel.finished;
+    front.remove();face.cancel();travel.cancel();
+  }
+  function open(i:number){read(i);dialog.showModal();void flight(false);}
+  async function close(){
+    if(closing)return;closing=true;
+    await flight(true);
+    dialog.close();(pins.children[index] as HTMLElement).focus({preventScroll:true});closing=false;
+  }
+  function move(step:number){if(!closing&&items[index+step])read(index+step);}
+  get(".close").onclick=close;dialog.oncancel=e=>{e.preventDefault();void close();};
+  dialog.onclick=e=>{if(e.target===dialog)void close();};
+  get(".left").onclick=()=>move(-1);get(".right").onclick=()=>move(1);
+  dialog.onkeydown=e=>{if(e.key==="ArrowLeft")move(-1);if(e.key==="ArrowRight")move(1);};
+  let start=0;dialog.ontouchstart=e=>{start=e.touches[0].clientX;};
+  dialog.ontouchend=e=>{const dx=e.changedTouches[0].clientX-start;if(Math.abs(dx)>55)move(dx<0?1:-1);};
+  like.onclick=async()=>{
+    const c=items[index];like.disabled=true;
+    try{const data=await postcardApi("/board/"+c.id+"/stamp",{});c.likes=data.likes;stamped.add(c.id);if(items[index]===c)read(index);}
+    catch(e){if(items[index]===c){like.disabled=false;get(".feedback").textContent=(e as Error).message;}}
+  };
+  void load();
+</script>
+<style>
+  :global(body:has(.wall)){background-color:#29201b;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.66' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' opacity='.16' filter='url(%23n)' d='M0 0h160v160H0z'/%3E%3C/svg%3E");}
+  :global(.page-content:has(.wall)){max-width:1220px;}
+  .wall{min-height:70vh;color:#f6eddd;font-family:Georgia,SimSun,serif;padding-bottom:6rem;}
+  [hidden],#notice:empty{display:none!important;}
+  header,footer{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;}
+  h1{font-weight:500;} i{font-size:.7em;color:#ad9884;}
+  button,select{font:inherit;cursor:pointer;border:1px solid #93755a;background:#f3e6d1;color:#432e20;padding:.5rem .7rem;border-radius:3px;}
+  button:disabled{opacity:.55;}
+  .pins{display:flex;flex-wrap:wrap;padding:2rem .5rem;row-gap:.6rem;}
+  .pins.few{justify-content:center;}
+  .pins :global(.tile){position:relative;flex:0 0 25%;margin-left:-.45%;background:#f6e9d4;padding:.45rem .45rem 1.5rem;border:0;transform:rotate(var(--rotation));box-shadow:0 4px 9px #0008;transition:transform .2s,box-shadow .2s;animation:drop .38s backwards;animation-delay:var(--delay);}
+  .pins :global(.tile::before){content:"";position:absolute;z-index:1;top:-3px;left:50%;width:10px;height:10px;border-radius:50%;background:radial-gradient(at 35% 25%,#f6d9aa,#84593a 65%);box-shadow:1px 3px 3px #0007;}
+  .pins :global(img){display:block;width:100%;aspect-ratio:4/3;object-fit:cover;}
+  .pins :global(.tile span){position:absolute;bottom:.3rem;left:.55rem;font-size:.8rem;opacity:0;}
+  .pins :global(.tile:is(:hover,:focus-visible)){z-index:2;transform:translateY(-6px) rotate(0);box-shadow:0 12px 20px #0009;}
+  .pins :global(.tile:is(:hover,:focus-visible) span){opacity:1;}
+  .pins :global(.seal){position:absolute;right:.3rem;bottom:.2rem;background:#872f28;color:#ffe3bf;border:3px double #ac5743;border-radius:45%;padding:.26rem;}
+  .blank{position:fixed;z-index:4;right:clamp(1rem,4vw,4rem);bottom:1.5rem;display:grid;place-content:center;width:8rem;height:5rem;background:#f7eedd;color:#523f31;text-align:center;text-decoration:none;transform:rotate(-4deg);box-shadow:1px 4px 12px #0007;}
+  dialog{padding:0;border:0;overflow:visible;background:transparent;width:min(32rem,88vw);}
+  dialog::backdrop{background:#100b08cf;}
+  .back{position:relative;box-sizing:border-box;max-height:80dvh;overflow:auto;padding:2rem;background:#f7eedd;color:#35271c;box-shadow:0 20px 60px #0008;}
+  .close{float:right;} .body,blockquote{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;}
+  blockquote{margin:1.5rem 0;border-left:2px solid #963e2f;padding-left:1rem;}footer{margin-top:2rem;}
+  @keyframes drop{from{opacity:0;transform:translateY(-30px) rotate(var(--rotation));}}
+  @media(max-width:700px){.pins :global(.tile){flex-basis:50%;}.blank{width:6rem;height:4rem;}}
+  @media(prefers-reduced-motion:reduce){.pins :global(.tile){animation:none;transition:none;}}
+</style>

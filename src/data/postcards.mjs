@@ -8,4 +8,9 @@ export const postcards = [
   ["whitehaven", "白天堂海滩", "WHITEHAVEN BEACH", "白沙浅滩与碧海", "白天堂海滩地图风光海报.png"], ["rome", "罗马", "ROME", "古柱残墙与绿树", "罗马古迹与地图叠影.png"], ["moscow", "莫斯科", "MOSCOW", "彩色穹顶与尖塔", "莫斯科圣瓦西里大教堂地图明信片.png"],
   ["salzburg", "萨尔茨堡", "SALZBURG", "河上长桥与山堡", "萨尔茨堡爱心桥与城堡全景.png"], ["sarajevo", "萨拉热窝", "SARAJEVO", "石拱桥与河岸楼房", "萨拉热窝桥畔地图风光.png"], ["sihanoukville", "西哈努克市", "SIHANOUKVILLE", "心形木架与沙滩", "西哈努克海岸心形地图之旅.png"],
   ["belgrade", "贝尔格莱德", "BELGRADE", "草坪旗阵与白楼", "贝尔格莱德城市地图与政府大厦.png"], ["phnom-penh", "金边", "PHNOM PENH", "金色屋脊与尖塔", "金色皇宫映照金边地图.png"],
-].map(([id, title, destination, scene, original]) => ({ id, title, destination, scene, fullImage: `/images/postcards/${encodeURIComponent(original)}`, image: `/images/postcards/${id}.webp` }));
+].map(([id, title, destination, scene, original]) => ({
+  id, title, destination, scene,
+  originalImage: `/images/postcards/${encodeURIComponent(original)}`,
+  fullImage: `/images/postcard-display/${id}.webp`,
+  image: `/images/postcards/${id}.webp`,
+}));
