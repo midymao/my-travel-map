@@ -688,7 +688,7 @@ const countries = [...groups.values()];
 <script>
   import Globe from "globe.gl";
   import cityCardPreviews from "../data/cityCardPreviews.json";
-  import { ImageLoader, TextureLoader, TOUCH, Vector3 } from "three";
+  import { ImageLoader, TextureLoader, TOUCH, Quaternion, Vector3 } from "three";
   import { SurfaceTiles } from "./SurfaceTiles";
   import { TileImageCache, waitForPreloadIdle } from "./TileImageCache";
   import { TilePriority } from "./TilePriority";
@@ -1050,7 +1050,12 @@ const countries = [...groups.values()];
     applyPolygonStyle();
 
     // 渲染质量
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const displayRatio = Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(displayRatio);
+    let frameSeconds = 1 / 60;
+    function restoreResolution() {
+      if (renderer.getPixelRatio() !== displayRatio) renderer.setPixelRatio(displayRatio);
+    }
     root.dataset.textureWidth = String(dayTexture.image.width);
 
     // Stable overview coverage stays under the detail engine throughout flights.
@@ -1064,7 +1069,7 @@ const countries = [...groups.values()];
     let mouseCoasting = false;
     let detailAfter = 0;
     let flightUntil = 0;
-    const countryFlight = () => !!selectedCode && performance.now() < flightUntil && !interacting && !zooming && !mouseCoasting;
+    let advanceFlight: ((now: number) => void) | undefined;
     let settleTimer: ReturnType<typeof setTimeout>;
     const cameraBusy = () => interacting || zooming || mouseCoasting || performance.now() < detailAfter;
     const imageCache = new TileImageCache(coarse ? 48 * 1024 * 1024 : 96 * 1024 * 1024);
@@ -1085,7 +1090,7 @@ const countries = [...groups.values()];
       day: dayTexture,
       anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
       reduceMotion,
-      canUpload: () => !cameraBusy() || countryFlight(),
+      canUpload: () => !cameraBusy(),
       loadImage: loadTileImage,
       uploadTexture: (texture: Texture) => {
         const started = recordTileWork ? performance.now() : 0;
@@ -1130,7 +1135,6 @@ const countries = [...groups.values()];
     imageCache.configure({ paused: pauseBackground, score: tile => priorities.rank(tile) }, coarse ? 4 : 6);
     let tileTimer: ReturnType<typeof setTimeout> | undefined;
     let lastTileUpdate = 0;
-    let lastFlightDetail = -Infinity;
     function deferDetails(ms: number) {
       detailAfter = performance.now() + ms;
       clearTimeout(settleTimer);
@@ -1148,31 +1152,14 @@ const countries = [...groups.values()];
         if (!tileSourceReady || !entered || !introComplete) return;
         const moving = cameraBusy();
         root.dataset.tileMotion = moving ? "moving" : "settled";
-        const flying = countryFlight();
-        if (moving && !flying) return;
+        if (moving) return;
         const started = recordTileWork ? performance.now() : 0;
-        if (!flying) priorities.update(world.camera());
+        priorities.update(world.camera());
         overview.visible = true;
         if (!tilesOn) overview.tileUrl = TILE_URL;
         overview.updatePov(world.camera());
         overview.resumeUploads();
         tilesOn = true;
-        if (flying) {
-          // A modest intermediate LOD fills the corridor without requesting
-          // country-resolution imagery at every passing camera position.
-          if (satellite.visible && altNow() < 1.35 && performance.now() - lastFlightDetail >= 400) {
-            lastFlightDetail = performance.now();
-            const maxLevel = satellite.maxLevel;
-            try {
-              satellite.maxLevel = overviewLevel + 2;
-              satellite.updatePov(world.camera());
-            } finally {
-              satellite.maxLevel = maxLevel;
-            }
-          }
-          satellite.resumeUploads();
-          return;
-        }
         root.dataset.surface = "satellite";
         root.dataset.overviewTiles = String(overview.loadedTileCount);
         root.dataset.detailTiles = String(satellite?.loadedTileCount ?? 0);
@@ -1280,7 +1267,7 @@ const countries = [...groups.values()];
     controls.addEventListener("change", () => {
       const altitude = altNow();
       highlights.setZoom(altitude);
-      if (!cameraBusy() || countryFlight()) updateTiles();
+      if (!cameraBusy()) updateTiles();
       controls.autoRotateSpeed =
         0.35 * Math.min(1, Math.max(0.12, altitude / 2.4));
     });
@@ -1304,7 +1291,9 @@ const countries = [...groups.values()];
       syncPicking();
     }
     function interruptFlight() {
-      if (performance.now() >= flightUntil) return;
+      if (!advanceFlight && performance.now() >= flightUntil) return;
+      advanceFlight = undefined;
+      restoreResolution();
       flightUntil = 0;
       world.pointOfView(world.pointOfView(), 0);
       deferDetails(100);
@@ -1341,6 +1330,10 @@ const countries = [...groups.values()];
     controls.update = (deltaTime?: number) => {
       if (deltaTime === undefined) return mouseDragging || mouseCoasting ? false : updateOrbit();
       const now = performance.now();
+      if (!advanceFlight && deltaTime > 0) {
+        frameSeconds += (Math.min(deltaTime, 0.2) - frameSeconds) * 0.15;
+      }
+      advanceFlight?.(now);
       if (zooming) tickZoom(now);
       if (!mouseDragging && !mouseCoasting) return updateOrbit(deltaTime);
 
@@ -1469,10 +1462,42 @@ const countries = [...groups.values()];
       zoomFloor = selectedCode && pov.altitude !== undefined
         ? Math.max(regionalAltitude, pov.altitude * regionalZoomFactor)
         : regionalAltitude;
-      flightUntil = performance.now() + ms;
+      interruptFlight();
+      const started = performance.now();
+      flightUntil = started + ms;
       deferDetails(ms + 180);
       sampleFlight(ms);
-      world.pointOfView(pov, ms);
+      if (!ms || pov.lat === undefined || pov.lng === undefined || pov.altitude === undefined) {
+        world.pointOfView(pov, ms);
+      } else {
+        // Follow the shorter great-circle arc, including across the date line.
+        // Choose once per flight to avoid reallocating buffers on every frame.
+        if (frameSeconds > 1 / 40) {
+          renderer.setPixelRatio(Math.max(0.6, displayRatio * Math.sqrt(0.02 / frameSeconds)));
+        }
+        const position = world.camera().position;
+        const origin = position.clone().normalize();
+        const startRadius = position.length();
+        const end = world.getCoords(pov.lat, pov.lng, pov.altitude);
+        const destination = new Vector3(end.x, end.y, end.z);
+        const endRadius = destination.length();
+        const rotation = new Quaternion().setFromUnitVectors(origin, destination.normalize());
+        const partial = new Quaternion();
+        const lift = Math.min(115, 60 * origin.angleTo(destination), overviewMaxDistance - Math.max(startRadius, endRadius));
+        pendingRotation.theta = pendingRotation.phi = 0;
+        advanceFlight = now => {
+          const t = Math.min(1, (now - started) / ms);
+          const progress = t * t * (3 - 2 * t);
+          const radius = startRadius + (endRadius - startRadius) * progress
+            + lift * 4 * progress * (1 - progress);
+          partial.identity().slerp(rotation, progress);
+          position.copy(origin).applyQuaternion(partial).multiplyScalar(radius);
+          if (t === 1) {
+            advanceFlight = undefined;
+            restoreResolution();
+          }
+        };
+      }
       updateTiles();
     }
 
