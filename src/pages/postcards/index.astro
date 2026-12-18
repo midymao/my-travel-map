@@ -4,9 +4,9 @@ import { postcards } from "../../data/postcards.mjs";
 const first = postcards[0];
 ---
 
-<Base title="旅行明信片 · Midy's Adventure" description="选一张旅行明信片，等我写给你，或写几句话寄给我。">
+<Base title="旅行明信片 · Midy's Adventure" description="选一张旅行明信片，等我写给你，或写几句话寄给我。" flush>
   <link slot="head" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Noto+Serif+SC:wght@400;600&display=swap" media="print" onload="this.media='all'" />
-  <div class="postcards">
+  <main class="postcards">
     <section class="desk" aria-label="挑选并寄送明信片">
       <div class="album">
         <figure>
@@ -75,7 +75,7 @@ const first = postcards[0];
     </section>
 
     <a class="wall-link" href="/postcards/wall/">明信片墙 · Postcard Wall ↗</a>
-  </div>
+  </main>
 </Base>
 
 <script>
@@ -217,8 +217,9 @@ const first = postcards[0];
   @media (max-width: 760px) { .desk { grid-template-columns: 1fr; } }
 
   :global(body:has(.postcards)) { background:#0B0A09; }
-  :global(.page-content:has(.postcards)) {
+  .postcards {
     max-width:1320px;
+    margin-inline:auto;
     padding: .75rem clamp(1rem,3vw,3rem) clamp(1rem,3vw,3rem);
   }
   .postcards {--paper:#F7EEDD;--ink:#33261F;--accent:#A13A2A;font-family:"Noto Serif SC",SimSun,serif;}
