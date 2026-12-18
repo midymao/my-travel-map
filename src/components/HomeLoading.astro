@@ -1,10 +1,11 @@
 ---
-interface Props { residence?: boolean }
-const { residence = false } = Astro.props;
+interface Props { residence?: boolean; postcards?: boolean }
+const { residence = false, postcards = false } = Astro.props;
+const title = postcards ? "Preparing your postcards" : residence ? "Preparing your residence page" : "Preparing your travel map";
 ---
 <div class="home-loading" data-home-loading={!residence ? '' : undefined}
   data-residence-loading={residence ? '' : undefined} hidden={residence} role="status" aria-live="polite"
-  aria-label={residence ? 'Preparing your residence page' : 'Preparing your travel map'}>
+  aria-label={title}>
   <div class="loading-content">
     <svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">
       <circle cx="40" cy="40" r="29" opacity=".3" />
@@ -13,9 +14,9 @@ const { residence = false } = Astro.props;
       <circle class="orbit" cx="40" cy="40" r="35" stroke-dasharray="12 208" />
     </svg>
     <p class="brand">Midy's Adventure</p>
-    <h1 data-load-title>{residence ? 'Preparing your residence page' : 'Preparing your travel map'}</h1>
-    <p class="detail" data-load-detail>{residence ? 'Loading photographs…' : 'Loading the globe and your places…'}</p>
-    <progress data-load-progress aria-label={residence ? 'Photo loading in progress' : 'Map preparation in progress'}></progress>
+    <h1 data-load-title>{title}</h1>
+    <p class="detail" data-load-detail>{postcards ? 'Loading high-resolution postcards…' : residence ? 'Loading photographs…' : 'Loading the globe and your places…'}</p>
+    <progress data-load-progress aria-label={postcards ? 'Postcard preparation in progress' : residence ? 'Photo loading in progress' : 'Map preparation in progress'}></progress>
     {!residence && <button type="button" data-load-retry hidden>Try again</button>}
   </div>
 </div>
@@ -26,7 +27,7 @@ const { residence = false } = Astro.props;
   document.querySelector(".site-header")?.setAttribute("inert", "");
   if (isResidence) residenceLoader.hidden = false;
 </script>
-{!residence && <noscript><style>.home-loading { display: none !important; }</style><p>Please enable JavaScript to view the interactive map.</p></noscript>}
+{!residence && <noscript><style>.home-loading { display: none !important; }</style><p>{postcards ? 'Please enable JavaScript to view the interactive postcards.' : 'Please enable JavaScript to view the interactive map.'}</p></noscript>}
 <style>
   :global(html[data-home-loading-active="true"]) { overflow: hidden; }
   .home-loading { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #050505; color: #e5e9ed; }

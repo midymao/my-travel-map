@@ -1,11 +1,13 @@
 ---
 import Base from "../../layouts/Base.astro";
+import HomeLoading from "../../components/HomeLoading.astro";
 import { postcards } from "../../data/postcards.mjs";
 const first = postcards[0];
 ---
 
 <Base title="旅行明信片 · Midy's Adventure" description="选一张旅行明信片，等我写给你，或写几句话寄给我。" flush>
   <link slot="head" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Noto+Serif+SC:wght@400;600&display=swap" media="print" onload="this.media='all'" />
+  <HomeLoading postcards />
   <main class="postcards">
     <section class="desk" aria-label="挑选并寄送明信片">
       <div class="album">
@@ -34,7 +36,6 @@ const first = postcards[0];
       <div class="paper">
         <div class="postage">
           <div class="postmark"><span>{first.title}</span><time></time></div>
-          <img class="stamp" src={first.image} alt={first.title} />
         </div>
         <form id="postcard-form">
           <fieldset class="modes">
@@ -82,17 +83,15 @@ const first = postcards[0];
   import { postcards } from "../../data/postcards.mjs";
   import { postcardApi } from "../../components/postcard-client.mjs";
 
-  import { setupAlbum } from "../../components/postcard-album.mjs";
-  const stamp = document.querySelector<HTMLImageElement>(".stamp")!;
+  import { preloadPostcards, setupAlbum } from "../../components/postcard-album.mjs";
   function syncStamp(card: typeof firstCard) {
-    stamp.src = card.image;
-    stamp.alt = card.title;
     document.querySelector(".postmark span")!.textContent = card.title;
     document.querySelector(".postmark time")!.textContent = new Date().toLocaleDateString("sv-SE");
   }
   const firstCard = postcards[0];
   syncStamp(firstCard);
-  const selectedCover = setupAlbum(postcards, syncStamp);
+  const cache = new Map<string, HTMLImageElement>();
+  const selectedCover = setupAlbum(postcards, syncStamp, cache);
 
   const form = document.querySelector<HTMLFormElement>("#postcard-form")!;
   const status = document.querySelector("#form-status")!;
@@ -161,10 +160,38 @@ const first = postcards[0];
     }
   });
 
-  if (location.hash === "#write") {
-    form.querySelector<HTMLInputElement>('[value="message"]')!.click();
-    message.focus();
+  const loader = document.querySelector<HTMLElement>(".home-loading")!;
+  const progress = loader.querySelector<HTMLProgressElement>("[data-load-progress]")!;
+  const detail = loader.querySelector<HTMLElement>("[data-load-detail]")!;
+  const retry = loader.querySelector<HTMLButtonElement>("[data-load-retry]")!;
+  const main = document.querySelector<HTMLElement>(".postcards")!;
+  main.inert = true;
+  async function enterPage() {
+    retry.hidden = true;
+    const complete = await preloadPostcards(postcards, cache, (done, total) => {
+      progress.max = total;
+      progress.value = done;
+      detail.textContent = `Loading high-resolution postcards… ${done} / ${total}`;
+    });
+    if (!complete) {
+      detail.textContent = "Some postcards could not be loaded. Please try again.";
+      retry.hidden = false;
+      return;
+    }
+    const preview = document.querySelector<HTMLImageElement>("#cover-preview")!;
+    preview.src = cache.get(firstCard.id)!.src;
+    await preview.decode();
+    loader.hidden = true;
+    delete document.documentElement.dataset.homeLoadingActive;
+    document.querySelector(".site-header")?.removeAttribute("inert");
+    main.inert = false;
+    if (location.hash === "#write") {
+      form.querySelector<HTMLInputElement>('[value="message"]')!.click();
+      message.focus();
+    }
   }
+  retry.onclick = () => { void enterPage(); };
+  void enterPage();
 </script>
 
 <style>
@@ -202,8 +229,7 @@ const first = postcards[0];
   #email-error {color:#963326;}
   .counter {justify-self:end;font-variant-numeric:tabular-nums;}
   .postage {display:flex;justify-content:flex-end;align-items:center;margin-bottom:1rem;}
-  .stamp {width:80px;height:64px;object-fit:cover;padding:5px;background:#fffaf1;mask:radial-gradient(circle at 3px 3px,transparent 2px,#000 2.6px) -3px -3px/8px 8px,linear-gradient(#000 0 0) center/calc(100% - 8px) calc(100% - 8px) no-repeat;}
-  .postmark {border:3px double currentColor;border-radius:50%;width:72px;height:72px;display:grid;align-content:center;text-align:center;line-height:1.25;color:#80513ed9;transform:rotate(-9deg);margin-right:-7px;z-index:1;font-size:.78rem;}
+  .postmark {border:3px double currentColor;border-radius:50%;width:72px;height:72px;display:grid;align-content:center;text-align:center;line-height:1.25;color:#80513ed9;transform:rotate(-9deg);z-index:1;font-size:.78rem;}
   .postmark time {font-size:.65rem;letter-spacing:.04em;}
   .consent { display: flex; align-items: start; gap: 0.45rem; margin-top: 1rem; cursor: pointer; }
   .consent input { accent-color: var(--accent); }
@@ -217,6 +243,7 @@ const first = postcards[0];
   @media (max-width: 760px) { .desk { grid-template-columns: 1fr; } }
 
   :global(body:has(.postcards)) { background:#0B0A09; }
+  :global(html[data-home-loading-active="true"]) .postcards { visibility:hidden; }
   .postcards {
     max-width:1320px;
     margin-inline:auto;
