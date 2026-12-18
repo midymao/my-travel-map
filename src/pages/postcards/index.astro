@@ -1,6 +1,7 @@
 ---
 import Base from "../../layouts/Base.astro";
 import HomeLoading from "../../components/HomeLoading.astro";
+import { packs } from "../../data/postcard-packs.mjs";
 import { postcards } from "../../data/postcards.mjs";
 const first = postcards[0];
 ---
@@ -8,13 +9,14 @@ const first = postcards[0];
 <Base title="旅行明信片 · Midy's Adventure" description="选一张旅行明信片，等我写给你，或写几句话寄给我。" flush>
   <link slot="head" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Noto+Serif+SC:wght@400;600&display=swap" media="print" onload="this.media='all'" />
   <HomeLoading postcards />
-  <main class="postcards">
+  <main class="postcards" data-packs={JSON.stringify(packs.map(pack => pack.manifest))}>
     <section class="desk" aria-label="挑选并寄送明信片">
       <div class="album">
         <figure>
           <div class="stage">
             <div class="flip"><div class="sheet">
-              <img id="cover-preview" src={first.fullImage} alt={first.scene} fetchpriority="high" />
+              <img id="cover-preview" alt={first.scene} />
+              <noscript><img src={first.fullImage} alt={first.scene} /></noscript>
             </div></div>
             <button class="sensor" type="button" hidden aria-label="开启姿态感应 · Enable tilt">◎</button>
           </div>
@@ -168,7 +170,7 @@ const first = postcards[0];
   main.inert = true;
   async function enterPage() {
     retry.hidden = true;
-    const complete = await preloadPostcards(postcards, cache, (done, total) => {
+    const complete = await preloadPostcards(JSON.parse(main.dataset.packs!), cache, (done, total) => {
       progress.max = total;
       progress.value = done;
       detail.textContent = `Loading high-resolution postcards… ${done} / ${total}`;

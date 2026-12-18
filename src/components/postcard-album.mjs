@@ -1,27 +1,31 @@
-export async function preloadPostcards(cards, cache, onProgress) {
-  const pending = cards.filter(card => !cache.has(card.id));
-  let cursor = 0;
-  onProgress(cache.size, cards.length);
-  async function load() {
-    while (cursor < pending.length) {
-      const card = pending[cursor++];
-      let objectUrl;
+export async function preloadPostcards(packs, cache, onProgress) {
+  const total = packs.reduce((sum, pack) => sum + pack.entries.length, 0);
+  onProgress(cache.size, total);
+  async function load(pack) {
+    if (pack.entries.every(entry => cache.has(entry.id))) return;
+    const response = await fetch(pack.url, { signal: AbortSignal.timeout(60000) });
+    if (!response.ok) throw new Error("Postcard pack unavailable");
+    const blob = await response.blob();
+    if (blob.size !== pack.entries.reduce((sum, entry) => sum + entry.size, 0)) throw new Error("Incomplete pack");
+    let offset = 0;
+    for (const entry of pack.entries) {
+      const start = offset;
+      offset += entry.size;
+      if (cache.has(entry.id)) continue;
+      const objectUrl = URL.createObjectURL(blob.slice(start, offset, "image/webp"));
       try {
-        const response = await fetch(card.fullImage, { signal: AbortSignal.timeout(60000) });
-        if (!response.ok) throw new Error("Postcard image unavailable");
-        objectUrl = URL.createObjectURL(await response.blob());
         const image = new Image();
         image.src = objectUrl;
         await image.decode();
-        cache.set(card.id, image);
-        onProgress(cache.size, cards.length);
+        cache.set(entry.id, image);
+        onProgress(cache.size, total);
       } catch {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        URL.revokeObjectURL(objectUrl);
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(4, pending.length) }, load));
-  return cache.size === cards.length;
+  await Promise.allSettled(packs.map(load));
+  return cache.size === total;
 }
 
 export function setupAlbum(cards, onSelect, cache) {
