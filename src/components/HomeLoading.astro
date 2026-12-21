@@ -39,6 +39,17 @@ const title = postcards ? "Preparing your postcards" : residence ? "Preparing yo
   @media (orientation: portrait) {
     .home-loading[data-home-loading] {
       --loading-collage: url('/images/loading-collage-30-portrait.webp');
+      background-position: center top;
+      width: 100vw;
+      background-image:
+        radial-gradient(ellipse 75% 200px at center, rgb(12 9 7 / 60%), transparent),
+        var(--loading-collage);
+    }
+    .home-loading[data-home-loading] .loading-content {
+      text-shadow: 0 1px 4px rgb(0 0 0 / 85%);
+    }
+    .home-loading[data-home-loading] .detail {
+      color: #dedbd7;
     }
   }
   .loading-content { width: min(320px, calc(100vw - 48px)); text-align: center; }
