@@ -1,9 +1,22 @@
 <div class="passes" data-orbit-passes aria-hidden="true">
   <svg class="station" viewBox="-78 -47 156 94">
     <defs>
-      <pattern id="iss-cells" width="5" height="4" patternUnits="userSpaceOnUse">
-        <rect width="5" height="4" fill="#493f51" stroke="#e5ad69" stroke-width=".8"/>
+      <pattern id="iss-cells" width="4.5" height="6" patternUnits="userSpaceOnUse">
+        <path d="M0 6V0H4.5" fill="none" stroke="#dfe5ec" stroke-opacity=".56" stroke-width=".65"/>
       </pattern>
+      <linearGradient id="solar-glass" x1="0" y1="0" x2=".8" y2="1">
+        <stop stop-color="#b3cadb"/><stop offset=".18" stop-color="#5e7697"/>
+        <stop offset=".54" stop-color="#243854"/><stop offset=".85" stop-color="#14223b"/>
+        <stop offset="1" stop-color="#596884"/>
+      </linearGradient>
+      <linearGradient id="solar-reflection" x2=".65" y2="1">
+        <stop stop-color="#fff4d1" stop-opacity="0"/><stop offset=".43" stop-color="#f9e3ad"/>
+        <stop offset=".6" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="sun-catch">
+        <stop stop-color="#fff"/><stop offset=".16" stop-color="#fffaea" stop-opacity=".95"/>
+        <stop offset=".45" stop-color="#daeaff" stop-opacity=".4"/><stop offset="1" stop-color="#90bcff" stop-opacity="0"/>
+      </radialGradient>
       <linearGradient id="iss-metal" x2="0" y2="1">
         <stop stop-color="#8294ae"/><stop offset=".32" stop-color="white"/>
         <stop offset=".62" stop-color="#e0e7ef"/><stop offset="1" stop-color="#53637d"/>
@@ -15,8 +28,10 @@
         <path d="M0-43V43" stroke="#faf2d6" stroke-width="2"/>
         {[-42,5].map(y => (
           <g transform={`translate(-9 ${y})`}>
-            <rect width="18" height="37" fill="url(#iss-cells)" stroke="#ffc983"/>
-            <path d="M9 0V37" stroke="#f4debf" stroke-width="1.5"/>
+            <rect width="18" height="37" fill="url(#solar-glass)" stroke="#e2ba81"/>
+            <rect width="18" height="37" fill="url(#iss-cells)"/>
+            <rect class="reflection" width="18" height="37" fill="url(#solar-reflection)"/>
+            <path d="M9 0V37M0 18.5H18" stroke="#ecd6af" stroke-width=".95"/>
           </g>
         ))}
       </g>
@@ -33,15 +48,23 @@
       <rect x="-13" y="6" width="26" height="8" rx="2"/>
       <rect x="-6" y="17" width="12" height="9" rx="2"/>
     </g>
-    <path d="M-11 8l-6-10 7-10M0-24v-7" fill="none" stroke="#fff" stroke-width="1.6"/>
+    <path d="M-11 8l-6-10 7-10M0-24v-7M7 10l7 7 6-4" fill="none" stroke="#fff" stroke-width="1.6"/>
+    <path d="M-5-18H5M-5-6H5M-5 3H5M-4 23H4" stroke="#47556c" stroke-width="1.6"/>
+    <path d="M-6-28Q0-20 6-28Z" fill="#e8f3ff"/>
+    <circle cx="0" cy="-30" r="1.5" fill="#f9cf92"/>
+    <g class="glint" transform="translate(-34 -40)">
+      <circle r="16" fill="url(#sun-catch)"/>
+      <path fill="#fff" d="M-19 0L-1-1 0-9 1-1 20 0 1 1 0 9-1 1Z"/>
+    </g>
   </svg>
     <div class="meteor-pass" aria-hidden="true">
       <svg viewBox="0 0 230 34">
         <defs>
           <linearGradient id="space-ember">
-            <stop stop-color="#f28039" stop-opacity="0"/>
-            <stop offset=".7" stop-color="#ff9f50" stop-opacity=".42"/>
-            <stop offset="1" stop-color="#fff4ca"/>
+            <stop stop-color="#e89d73" stop-opacity="0"/>
+            <stop offset=".64" stop-color="#edb988" stop-opacity=".35"/>
+            <stop offset=".92" stop-color="#ffe4ae" stop-opacity=".87"/>
+            <stop offset="1" stop-color="#fffdf3"/>
           </linearGradient>
           <radialGradient id="space-flare">
             <stop stop-color="#fffde4"/>
@@ -49,26 +72,32 @@
             <stop offset="1" stop-color="#ff7433" stop-opacity="0"/>
           </radialGradient>
         </defs>
-        <path fill="url(#space-ember)" d="M0 7L213 13V21L0 26Z" opacity=".55"/>
-        <path fill="url(#space-ember)" d="M8 17L214 14V20Z"/>
-        <path fill="#ffe595" d="M126 17L212 16V18ZM164 12l15 1h-10zm18 11 9-1-2 1z"/>
-        <circle cx="213" cy="17" r="17" fill="url(#space-flare)"/>
-        <path fill="#fffde1" d="M208 15l5-2 4 3-1 4-5 1-4-3Z"/>
+        <path fill="url(#space-ember)" d="M0 4Q143 17 213 12V22Q145 17 0 30Z" opacity=".36"/>
+        <path fill="url(#space-ember)" d="M0 17L213 14.8V19.2Z"/>
+        <path fill="url(#space-ember)" d="M30 8L194 15 178 15ZM56 24L204 19 193 19Z"/>
+        <path fill="#ffe6bd" d="M144 17l68-1v2zM159 11l16 1-3 .9zm13 12 16-1-3 1.4zM116 9l7 .2-2 .7z"/>
+        <circle cx="213" cy="17" r="14" fill="url(#space-flare)"/>
+        <circle cx="213" cy="17" r="8" fill="url(#sun-catch)"/>
+        <path fill="#fffdec" d="M201 17l11-3 4 2-2 4Z"/>
       </svg>
     </div>
     <div class="flybys" aria-hidden="true">
       <svg class="orbiter" viewBox="-36 -22 72 44">
         <g stroke="#b2cde3" stroke-width="1">
           <path d="M-32 0H32M0-7V-18M-4-16H4"/>
-          <path fill="#224b83" d="M-34-7h23V7h-23zM11-7h23V7H11z"/>
+          <path fill="url(#solar-glass)" d="M-34-8h23V8h-23zM11-8h23V8H11z"/>
           <path stroke="#83b2dd" stroke-width=".7" d="M-34 0h23M11 0h23M-28-7V7M-22-7V7M-16-7V7M16-7V7M22-7V7M28-7V7"/>
         </g>
-        <rect x="-7" y="-9" width="14" height="18" rx="2" fill="#dae4ec"/>
-        <path fill="#8a99ad" d="M1-9h5v18H1z"/>
-        <path fill="#e6b674" d="M-7-6H7v4H-7z"/>
-        <path fill="#edf7ff" d="M-8 8Q0 17 8 8Z"/>
+        <path class="reflection" fill="url(#solar-reflection)" d="M-34-8h23V8h-23zM11-8h23V8H11z"/>
+        <rect x="-7" y="-9" width="14" height="18" rx="2" fill="url(#iss-metal)"/>
+        <path fill="#526176" d="M2-9h5v18H2z"/>
+        <path fill="#c89e63" d="M-7-6H7v4H-7z"/>
+        <path fill="#fff1c7" d="M-7-6H2v1H-7z"/>
+        <path fill="url(#iss-metal)" d="M-9 7Q0 19 9 7Z"/>
+        <path fill="none" stroke="#f5f8fc" d="M-6 10L0 16 6 10"/>
         <path stroke="#d9edff" d="M0 10v6"/>
         <circle cx="0" cy="16" r="1.6" fill="white"/>
+        <circle class="glint" cx="28" cy="-5" r="12" fill="url(#sun-catch)"/>
       </svg>
       <svg class="rocket" viewBox="0 0 136 24">
         <defs>
@@ -78,12 +107,16 @@
             <stop offset="1" stop-color="#fff"/>
           </linearGradient>
         </defs>
-        <path d="M0 12L108 9V15Z" fill="url(#space-exhaust)"/>
-        <path fill="#d5edff" d="M80 12l28-1v2z"/>
-        <path fill="#9aaec4" d="M116 9l-10-7 2 10-2 10 10-7z"/>
-        <path fill="#f2f5fb" d="M109 8Q126 6 135 12Q126 18 109 16Z"/>
-        <path fill="#8a9fb8" d="M109 12h26q-9 6-26 4z"/>
-        <circle cx="123" cy="11" r="2" fill="#365a7c"/>
+        <path d="M0 12L99 8V16Z" fill="url(#space-exhaust)" opacity=".6"/>
+        <path d="M36 5L103 8 55 8ZM36 19L103 16 55 16Z" fill="url(#space-exhaust)"/>
+        <path fill="url(#space-exhaust)" d="M26 12L99 10V14Z"/>
+        <circle cx="98" cy="12" r="10" fill="url(#sun-catch)"/>
+        <path fill="#effaff" d="M72 12l27-1.2v2.4z"/>
+        <path fill="#6c7787" d="M98 9l6 1v4l-6 1z"/>
+        <path fill="url(#iss-metal)" d="M101 9H124Q130 9 135 12Q130 15 124 15H101Z"/>
+        <path fill="url(#iss-metal)" d="M101 6H115l5 3H101ZM101 18H115l5-3H101Z"/>
+        <path stroke="#324762" stroke-width="1.6" d="M106 6v12M119 9v6M124 9v6"/>
+        <path stroke="#dcb47e" d="M114 9v6"/>
       </svg>
     </div>
 </div>
@@ -91,31 +124,40 @@
   .passes { z-index:3; position:absolute;inset:0;overflow:hidden;pointer-events:none; }
   .meteor-pass { position:absolute;inset:0;overflow:hidden;pointer-events:none; }
   .meteor-pass svg {
-    position:absolute;left:0;top:0;width:clamp(155px,17vw,340px);
+    position:absolute;left:0;top:0;width:clamp(132px,18vw,340px);
     opacity:0;offset-path:var(--meteor-track,none);offset-anchor:93% 50%;
-    filter:drop-shadow(0 0 3px #ffa95488);
+    filter:drop-shadow(0 0 2px #f6ba8070);
   }
-  .flybys svg { position:absolute;left:0;top:0;opacity:0;filter:drop-shadow(0 0 4px #89c6ff66); }
-  .orbiter { width:clamp(34px,3.3vw,56px);offset-path:var(--orbit,none);offset-rotate:auto -116deg; }
-  .rocket { width:clamp(86px,9vw,160px);offset-path:var(--ascent,none);offset-anchor:86% 50%; }
+  .flybys svg { position:absolute;left:0;top:0;opacity:0;filter:drop-shadow(0 1px 2px #0a193c9c); }
+  .orbiter { width:clamp(32px,3.7vw,64px);offset-path:var(--orbit,none);offset-rotate:auto -116deg; }
+  .rocket { width:clamp(94px,10vw,168px);offset-path:var(--ascent,none);offset-anchor:86% 50%; }
   .station {
     position:absolute;left:0;top:0;opacity:0;
-    width:clamp(72px,7vw,115px);
+    width:clamp(60px,7.6vw,124px);
     offset-path:var(--station-track,none);offset-rotate:-19deg;
     filter:drop-shadow(1px 2px 2px #081639aa);
   }
-  /* Five minutes per cycle, at least one minute of quiet between passes. */
+  .glint,.reflection { opacity:0; }
+  /* Each glint uses its craft's clock. No independent loops between flybys. */
   @media (prefers-reduced-motion:no-preference) {
-    .passes[data-left-framed] .station { animation:station-pass 300s linear 4s infinite; }
-    .passes[data-left-framed] .rocket { animation:rocket-pass 300s linear 88s infinite; }
-    .passes[data-left-framed] .orbiter { animation:orbit-pass 300s linear 156s infinite; }
-    .passes[data-left-framed] .meteor-pass svg { animation:meteor-pass 300s linear 236s infinite; }
+    .passes[data-left-framed] .station { animation:station-pass 300s linear var(--station-start) infinite; }
+    .passes[data-left-framed] .station .glint { animation:station-flash 300s linear var(--station-start) infinite; }
+    .passes[data-left-framed] .station .reflection { animation:station-light 300s linear var(--station-start) infinite; }
+    .passes[data-left-framed] .rocket { animation:rocket-pass 300s linear var(--rocket-start) infinite; }
+    .passes[data-left-framed] .orbiter { animation:orbit-pass 300s linear var(--orbiter-start) infinite; }
+    .passes[data-left-framed] .orbiter .glint { animation:orbit-flash 300s linear var(--orbiter-start) infinite; }
+    .passes[data-left-framed] .orbiter .reflection { animation:orbit-light 300s linear var(--orbiter-start) infinite; }
+    .passes[data-left-framed] .meteor-pass svg { animation:meteor-pass 300s linear var(--meteor-start) infinite; }
   }
+  @keyframes station-flash { 0%,2.12%,2.55%,100% {opacity:0} 2.27% {opacity:.95} }
+  @keyframes station-light { 0%,1%,4%,100% {opacity:0} 2.3% {opacity:.55} }
+  @keyframes orbit-flash { 0%,2.76%,3.1%,100% {opacity:0} 2.91% {opacity:1} }
+  @keyframes orbit-light { 0%,1.7%,3.8%,100% {opacity:0} 2.91% {opacity:.65} }
   @keyframes station-pass {
-    0% { offset-distance:0%;opacity:0;transform:scale(.76) rotate(-6deg); }
-    1%,6% { opacity:1; }
+    0% { offset-distance:0%;opacity:0;transform:scale(.72,.62) rotate(-9deg); }
+    1%,6% { opacity:.96; }
     3.5% { transform:scale(1) rotate(0deg); }
-    7%,100% { offset-distance:100%;opacity:0;transform:scale(.77) rotate(9deg); }
+    7%,100% { offset-distance:100%;opacity:0;transform:scale(.76,.59) rotate(12deg); }
   }
   @keyframes orbit-pass {
     0% { offset-distance:0%;opacity:0;transform:scale(.72); }
@@ -124,13 +166,14 @@
     4.8%,100% { offset-distance:100%;opacity:0;transform:scale(.72); }
   }
   @keyframes rocket-pass {
-    0% { offset-distance:0%;opacity:0; }
+    0% { offset-distance:0%;opacity:0;transform:scale(.85);animation-timing-function:cubic-bezier(.38,.24,.72,.63); }
     .08%,.5% { opacity:1; }
-    .64%,100% { offset-distance:100%;opacity:0; }
+    .64%,100% { offset-distance:100%;opacity:0;transform:scale(1.08); }
   }
   @keyframes meteor-pass {
     0% { offset-distance:0%;opacity:0; }
-    .08%,.96% { opacity:1; }
+    .08%,.96% { opacity:.8; }
+    .65% { opacity:1; }
     1.04%,100% { offset-distance:100%;opacity:0; }
   }
 </style>

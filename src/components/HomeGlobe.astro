@@ -765,70 +765,77 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     .map-mode[aria-pressed="true"] { color: #fff2db; }
     :is(.map-mode, .map-zoom):focus-visible { outline: 2px solid #c4e0f4; outline-offset: 3px; }
   }
-  .hero[data-au-touch] { min-height:0; }
-  .hero[data-au-touch] .map-actions { display:none; }
-  .hero[data-au-touch] .dock { inset:auto 12px 8px auto; }
-  .hero[data-au-touch] .country-reset { width:44px;height:44px; }
-  .hero[data-au-touch] .country-drawer { inset:auto 12px 8px;width:auto;height:44px;transform:none; }
-  .hero[data-au-touch] .country-drawer-toggle {
+  .hero[data-touch-scene] { min-height:0; }
+  .hero[data-touch-scene] .map-actions { display:none; }
+  .hero[data-touch-scene] .dock { inset:auto 12px 8px auto; }
+  .hero[data-touch-scene] .country-reset { width:44px;height:44px; }
+  .hero[data-touch-scene] .country-drawer { inset:auto 12px 8px;width:auto;height:44px;transform:none; }
+  .hero[data-touch-scene] .country-drawer-toggle {
     flex:0 0 auto;width:auto;min-width:60px;height:44px;display:flex;align-items:center;
     justify-content:center;gap:4px;padding:0 8px;border:1px solid #d8e1eb33;border-radius:999px;
   }
-  .hero[data-au-touch] .country-drawer-pin { display:block;order:-1; }
-  .hero[data-au-touch] .drawer-country-name { display:block;font-size:12px; }
-  .hero[data-au-touch] .country-drawer-chevron { width:12px;transform:rotate(-90deg); }
-  .hero[data-au-touch] .country-drawer.is-open .country-drawer-chevron { transform:rotate(90deg); }
-  .hero[data-au-touch] .country-navigation {
+  .hero[data-touch-scene] .country-drawer-pin { display:block;order:-1; }
+  .hero[data-touch-scene] .drawer-country-name { display:block;font-size:12px; }
+  .hero[data-touch-scene] .country-drawer-chevron { width:12px;transform:rotate(-90deg); }
+  .hero[data-touch-scene] .country-drawer.is-open .country-drawer-chevron { transform:rotate(90deg); }
+  .hero[data-touch-scene] .country-navigation {
     position:absolute;inset:auto 0 calc(100% + 8px);max-height:min(42svh,340px);padding:12px;
     border-radius:16px;touch-action:pan-y;
   }
-  .hero[data-au-touch] .scene-photo { touch-action:pan-y pinch-zoom;user-select:none;-webkit-touch-callout:none; }
-  .hero[data-au-touch] .print { border-width:3px; }
-  .hero[data-au-touch] .scene-photo::before {
+  .hero[data-touch-scene] .scene-photo { touch-action:pan-y pinch-zoom;user-select:none;-webkit-touch-callout:none; }
+  .hero[data-touch-scene] .print { border-width:3px; }
+  .hero[data-touch-scene] .scene-photo::before {
     content:"";position:absolute;inset:0;border:3px solid #eee9de;border-radius:5px;
     background:var(--preview) center/cover;opacity:var(--reveal,0);
     transform:scale(calc(.94 + .06 * var(--reveal,0)));
     pointer-events:none;
   }
-  .hero[data-au-touch] .scene-photo[data-drag] .print {
+  .hero[data-touch-scene] .scene-photo[data-drag] .print {
     animation-play-state:paused;transition:none;
     transform:translateX(var(--slide)) rotate(var(--roll));
   }
-  .hero[data-au-touch] .scene-photo:is(:hover,:active) .print { transform:rotate(-1deg); }
-  .hero[data-au-touch] .scene-photo:active .print { transform:scale(.985); }
-  .hero[data-au-touch] .print::after { display:none; }
-  .hero[data-au-touch] .print :global(img) { filter:none; }
-  .hero[data-au-touch] .markers :global(button) { width:30px;height:30px; }
-  .hero[data-au-touch] .markers :global(button::after) { width:7px;height:7px; }
-  .hero[data-au-touch] .story {
+  .hero[data-touch-scene] .scene-photo:is(:hover,:active) .print { transform:rotate(-1deg); }
+  .hero[data-touch-scene] .scene-photo:active .print { transform:scale(.985); }
+  .hero[data-touch-scene] .print::after { display:none; }
+  .hero[data-touch-scene] .print :global(img) { filter:none; }
+  .hero[data-touch-scene] .markers :global(button) { width:33px;height:33px;border-radius:50%; }
+  .hero[data-touch-scene] .markers :global(button::after) { width:7px;height:7px; }
+  .hero[data-touch-scene] .story {
     width:min(43vw,calc((100svh - var(--site-header-height,76px) - 116px) * 1.33));
     right:5%;transform:translateY(-50%);
   }
-  .hero[data-au-touch] .country-title { font-size:clamp(22px,3.8svh,34px);margin-bottom:10px;gap:10px; }
-  .hero[data-au-touch] .country-title span,.hero[data-au-touch] .caption span { font-size:12px; }
-  .hero[data-au-touch] .caption { min-height:22px;margin-top:10px;gap:8px;align-items:center; }
-  .hero[data-au-touch] .caption strong { font-size:18px; }
-  .hero[data-au-touch] .stops { margin:0; }
-  .hero[data-au-touch] .stops :global(button) { width:40px;height:36px;padding:0; }
-  .hero[data-au-touch] .stops :global(button::after) { width:17px;margin:auto; }
-  .hero[data-au-touch] .stops :global(button[aria-pressed=true]::after) { width:34px; }
+  .hero[data-touch-scene] .country-title { font-size:clamp(22px,3.8svh,34px);margin-bottom:10px;gap:10px; }
+  .hero[data-touch-scene] .country-title span,.hero[data-touch-scene] .caption span { font-size:12px; }
+  .hero[data-touch-scene] .caption { min-height:22px;margin-top:10px;gap:8px;align-items:center; }
+  .hero[data-touch-scene] .caption strong { font-size:18px; }
+  .hero[data-touch-scene] .country-title[data-long] {
+    font-size:clamp(16px,min(5.5vw,3.2svh),28px);row-gap:2px;
+  }
+  .hero[data-touch-scene] .caption { flex-wrap:wrap;row-gap:2px;text-align:center; }
+  .hero[data-touch-scene] .caption strong { font-size:clamp(15px,min(4.8vw,4.5svh),20px); }
+  .hero[data-touch-scene] .story[data-single] .caption { margin-bottom:14px; }
+  .hero[data-touch-scene] .story[data-single] .print { animation-duration:9.4s,13.6s; }
+  .hero[data-touch-scene] .stops { margin:0; }
+  .hero[data-touch-scene] .stops :global(button) { width:40px;height:36px;padding:0; }
+  .hero[data-touch-scene] .stops :global(button::after) { width:17px;margin:auto; }
+  .hero[data-touch-scene] .stops :global(button[aria-pressed=true]::after) { width:34px; }
   @media (orientation:portrait) {
-    .hero[data-au-touch] .story {
+    .hero[data-touch-scene] .story {
       top:auto;bottom:55px;right:50%;
       width:min(84vw,calc((100svh - var(--site-header-height,76px)) * .76 - 214px));
       transform:translate(50%,0);transition:none;
     }
-    .hero[data-au-touch] .caption,.hero[data-au-touch] .stops { justify-content:center; }
-    .hero[data-au-touch] .caption { margin-top:15px; }
-    .hero[data-au-touch] .country-title { margin-bottom:14px; }
-    .hero[data-au-touch] .country-exhibit { transition:opacity .4s 1s; }
-    .hero[data-au-touch] .story { animation:postcard-arrival .82s 1.22s cubic-bezier(.2,.7,.2,1) backwards; }
+    .hero[data-touch-scene] .caption,.hero[data-touch-scene] .stops { justify-content:center; }
+    .hero[data-touch-scene] .caption { margin-top:15px; }
+    .hero[data-touch-scene] .country-title { margin-bottom:14px; }
+    .hero[data-touch-scene] .country-exhibit { transition:opacity .4s 1s; }
+    .hero[data-touch-scene] .story { animation:postcard-arrival .82s 1.22s cubic-bezier(.2,.7,.2,1) backwards; }
     @keyframes postcard-arrival {
       from { opacity:0;transform:translate(50%,24px) rotate(3deg); }
     }
   }
   @media (prefers-reduced-motion:reduce) {
-    .hero[data-au-touch] .story { animation:none; }
+    .hero[data-touch-scene] .story { animation:none; }
   }
   @media (pointer: coarse) and (max-width: 350px) {
     .hero[data-map-interactive] .map-scroll { transform: translateX(-14px); }
@@ -910,11 +917,11 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     drawerToggle.setAttribute("aria-label", open ? "收起国家导航" : "展开国家导航");
   }
   drawerToggle?.addEventListener("pointerenter", event => {
-    if (event.pointerType === "mouse" && !root.hasAttribute("data-au-touch")) setCountryDrawer(true);
+    if (event.pointerType === "mouse" && !root.hasAttribute("data-touch-scene")) setCountryDrawer(true);
   });
   drawerToggle?.addEventListener("click", event => {
     // Hover already opens the drawer for a mouse; taps and keyboard clicks toggle it.
-    const mouseClick = !root.hasAttribute("data-au-touch") && event.detail > 0 && matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const mouseClick = !root.hasAttribute("data-touch-scene") && event.detail > 0 && matchMedia("(hover: hover) and (pointer: fine)").matches;
     setCountryDrawer(mouseClick || drawerToggle.getAttribute("aria-expanded") !== "true");
   });
   document.addEventListener("pointerdown", event => {
@@ -1634,11 +1641,25 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     const route = exhibit.querySelector(".route path")!;
     const passes = root.querySelector<HTMLElement>("[data-orbit-passes]")!;
     const flybys = passes.querySelector<HTMLElement>(".flybys")!;
+    // Randomize the first sighting without bunching flybys or restarting on city changes.
+    const sightings = [
+      {name:"station", seconds:21}, {name:"rocket", seconds:1.92},
+      {name:"orbiter", seconds:14.4}, {name:"meteor", seconds:3.12},
+    ];
+    function schedulePasses() {
+      const queue = [...sightings];
+      let start = 4;
+      while (queue.length) {
+        const [pass] = queue.splice(Math.floor(Math.random() * queue.length),1);
+        passes.style.setProperty(`--${pass.name}-start`, `${start}s`);
+        start += pass.seconds + 64;
+      }
+    }
     let sceneCountry: (typeof countries)[number] | undefined;
     const desktop = matchMedia("(min-width: 960px) and (pointer: fine)");
     const portrait = matchMedia("(orientation:portrait)");
-    const touchPilot = () => selectedCode === "AU" && (coarse || !desktop.matches);
-    const sceneActive = () => !!selectedCode && (touchPilot() || (desktop.matches && !coarse));
+    const touchScene = () => !!selectedCode && (coarse || !desktop.matches);
+    const sceneActive = () => !!selectedCode && (touchScene() || (desktop.matches && !coarse));
     let verticalFrame = false;
     let framing = 0;
     let currentStop = "";
@@ -1648,6 +1669,14 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (country.code === "AU") return verticalFrame
         ? {lat:-5, lng:134, altitude:.86}
         : {lat:-25, lng:113, altitude:.76};
+      if (verticalFrame) {
+        if (country.code === "RU") return {lat:77, lng:65, altitude:1.14};
+        const view = viewFor(country);
+        const anchor = ["VA","FJ"].includes(country.code) ? country.cities[0] : view;
+        // Aim north of the visited region so it clears the header and lower limb.
+        const altitude = Math.min(.78, Math.max(.47, view.altitude));
+        return {lat: Math.min(81, anchor.lat + 17 + 7 * (altitude - .47)), lng:anchor.lng, altitude};
+      }
       if (country.code === "RU") return {lat:58, lng:19, altitude:1.04};
       const view = viewFor(country);
       const center = country.code === "FJ" || country.code === "VA" ? country.cities[0] : view;
@@ -1663,6 +1692,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     }
     function frameGlobe(amount: number) {
       if (framing === 1 && amount !== 1) passes.removeAttribute("data-left-framed");
+      if (amount === 1 && framing !== 1) schedulePasses();
       framing = amount;
       const cam = world.camera();
       if (!amount) {
@@ -1716,21 +1746,40 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const w = el.clientWidth, h = el.clientHeight;
       const endX = story.offsetLeft + photo.offsetLeft + 6;
       const endY = story.offsetTop - story.offsetHeight / 2 + photo.offsetTop + photo.offsetHeight / 2;
-      for (const city of sceneCountry.cities) {
+      const points = sceneCountry.cities.map(city => {
         const point = world.getCoords(city.lat, city.lng, .004);
         const projected = new Vector3(point.x,point.y,point.z).project(cam);
-        let x = (1 + projected.x) * w / 2, y = (1 - projected.y) * h / 2;
-        if (touchPilot() && city.id === "sydney") { x += 9; y -= 7; }
-        if (touchPilot() && city.id === "canberra") { x -= 5; y += 3; }
+        return {city, x:(1 + projected.x) * w / 2, y:(1 - projected.y) * h / 2};
+      });
+      // Separate close touch targets along the line joining their projected positions.
+      if (touchScene() && framing > .97) {
+        for (let pass = 0; pass < 6; pass++) {
+          for (let i = 0; i < points.length; i++) {
+            const a = points[i];
+            for (let j = i+1; j < points.length; j++) {
+              const b = points[j];
+              const dx = b.x-a.x, dy = b.y-a.y;
+              const distance = Math.hypot(dx,dy);
+              if (distance >= 33) continue;
+              const push = (33-distance)/2;
+              const sx = distance ? dx*push/distance : push;
+              const sy = distance ? dy*push/distance : 0;
+              a.x -= sx; a.y -= sy; b.x += sx; b.y += sy;
+            }
+          }
+        }
+      }
+      for (const {city,x,y} of points) {
         const marker = markers.get(city.id)!;
         marker.style.left = x + "px";
         marker.style.top = y + "px";
         if (city.id === currentStop) {
           if (verticalFrame) {
-            const tx = w / 2 + photo.offsetWidth * .32;
-            const ty = story.offsetTop + photo.offsetTop + 5;
+            const tx = w / 2 + photo.offsetWidth * .39;
+            const ty = story.offsetTop + photo.offsetTop + 7;
             const elbowY = Math.min(h*.39,story.offsetTop-18);
-            route.setAttribute("d",`M${x} ${y} V${elbowY} L${tx} ${story.offsetTop-6} V${ty}`);
+            const corner = story.offsetTop - 8;
+            route.setAttribute("d",`M${x} ${y} V${elbowY} L${tx} ${corner} V${ty}`);
             continue;
           }
           const elbow = Math.max(x + 14, endX - w * .085);
@@ -1758,6 +1807,11 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     const sceneSource = city => australianPostcards.has(city.id)
       ? `/images/postcard-display/${australianPostcards.get(city.id)}.webp`
       : cardPhotoUrl(city.image.src);
+    function scenePreview(city) {
+      const name = decodeURIComponent(cardPhotoUrl(city.image.src).split("/").pop()!);
+      return cityCardPreviews[name];
+    }
+    let sceneRequest = 0;
     let swipe: {id:number;x:number;y:number;start:number;delta:number;next?:string} | undefined;
     let suppressTap = false;
     function clearSwipe() {
@@ -1768,7 +1822,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     photo.addEventListener("dragstart", e => e.preventDefault());
     photo.addEventListener("pointerdown", e => {
       suppressTap = false;
-      if (!touchPilot() || !e.isPrimary || e.button !== 0) return;
+      if (!touchScene() || sceneCountry?.cities.length < 2 || !e.isPrimary || e.button !== 0) return;
       swipe = {id:e.pointerId,x:e.clientX,y:e.clientY,start:e.timeStamp,delta:0};
       photo.setPointerCapture(e.pointerId);
     });
@@ -1787,7 +1841,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const next = list[(i + (dx < 0 ? 1 : -1) + list.length) % list.length];
       if (swipe.next !== next.id) {
         swipe.next = next.id;
-        photo.style.setProperty("--preview",`url("${sceneSource(next)}")`);
+        photo.style.setProperty("--preview",`url("${sceneSource(next)}") center/cover, url("${scenePreview(next)}")`);
       }
       if (reduceMotion) return;
       const fraction = Math.max(-1,Math.min(1,dx / photo.clientWidth));
@@ -1825,6 +1879,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     });
     function selectStop(city, swipeDirection = 0) {
       if (currentStop === city.id) return;
+      const request = ++sceneRequest;
       currentStop = city.id;
       const english = city.id.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
       story.querySelector("strong")!.textContent = australianPostcards.get(city.id) === city.id ? "" : english;
@@ -1838,10 +1893,17 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const postcard = australianPostcards.get(city.id);
       image.alt = postcard ? city.title + "旅行明信片" : city.image.alt;
       image.style.objectPosition = postcard ? "center" : city.image.position;
-      image.src = sceneSource(city);
+      image.fetchPriority = "high";
+      if (!print.childElementCount || swipeDirection) {
+        const preview = new Image();
+        preview.alt = image.alt;
+        preview.style.objectPosition = image.style.objectPosition;
+        preview.src = scenePreview(city);
+        print.replaceChildren(preview);
+      }
       image.onerror = () => { image.onerror = null; image.src = city.image.src; };
       image.onload = () => {
-        if (currentStop !== city.id) return;
+        if (request !== sceneRequest || currentStop !== city.id) return;
         const previous = print.lastElementChild;
         if (swipeDirection && !reduceMotion) {
           print.replaceChildren(image);
@@ -1852,18 +1914,17 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         if (previous) print.replaceChildren(previous, image);
         else print.append(image);
         if (previous && !reduceMotion) {
+          const preview = previous.getAttribute("src")?.startsWith("data:");
           image.animate([{opacity:0},{opacity:1}],
-            {duration:540,easing:"ease-in-out"}).onfinish = () => previous.remove();
+            {duration:preview ? 160 : 540,easing:"ease-in-out"}).onfinish = () => previous.remove();
         } else previous?.remove();
       };
+      image.src = sceneSource(city);
       positionStops();
       if (!reduceMotion && framing === 1) route.animate([{strokeDashoffset:1},{strokeDashoffset:0}],{duration:400});
     }
     function populateScene(country) {
       clearSwipe();
-      if (touchPilot()) {
-        for (const city of country.cities) void prepareCardPhoto(sceneSource(city)).catch(() => {});
-      }
       sceneCountry = country;
       currentStop = "";
       markers.clear();
@@ -1896,8 +1957,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     }
     function flyTo(pov: { lat?: number; lng?: number; altitude?: number }, ms = FLY_MS) {
       const fromFrame = framing;
-      const targetFrame = sceneActive() ? 1 : 0;
-      if (targetFrame) verticalFrame = touchPilot() && portrait.matches;
+      const targetFrame = sceneActive() && (!touchScene() || sceneCountry?.cities.length) ? 1 : 0;
+      if (targetFrame) verticalFrame = touchScene() && portrait.matches;
       if (targetFrame) pov = sceneView(sceneCountry);
       if (fromFrame && pov.lat === undefined) {
         const {lat,lng} = world.pointOfView();
@@ -1992,8 +2053,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const switching = !!sceneCountry && sceneCountry.code !== selectedCode;
       const selected = countries.find((c) => c.code === selectedCode);
       root.toggleAttribute("data-country-scene",active);
-      root.toggleAttribute("data-au-touch",touchPilot());
-      if (touchPilot()) setMapInteractive(false);
+      root.toggleAttribute("data-touch-scene",touchScene());
+      if (touchScene()) setMapInteractive(false);
       exhibit.inert = !active;
       if (active) {
         setCountryDrawer(false);
@@ -2056,16 +2117,15 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     function showCountry(code) {
       const c = countries.find((x) => x.code === code);
       if (!c) return;
-      for (const city of c.cities) {
-        if (city.image) void prepareCardPhoto(cardPhotoUrl(city.image.src)).catch(() => {});
-      }
-      if (coarse) setCountryDrawer(false);
       selectedCode = code;
+      for (const city of c.cities) {
+        if (city.image) void prepareCardPhoto(sceneSource(city)).catch(() => {});
+      }
       hideCityUi();
       syncChips();
       applyPolygonStyle();
       stopRotation();
-      if (!sceneActive()) prepareCountry(c);
+      if (!c.cities.length && touchScene()) prepareCountry(c);
       flyTo(viewFor(c));
       root.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     }
@@ -2308,7 +2368,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (selectedCode) showCountry(selectedCode);
     });
     portrait.addEventListener("change", () => {
-      if (touchPilot() && sceneCountry) {
+      if (touchScene() && sceneCountry) {
         clearSwipe();
         setCountryDrawer(false);
         flyTo(viewFor(sceneCountry), 0);
