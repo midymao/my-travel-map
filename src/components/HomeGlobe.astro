@@ -129,6 +129,15 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     </a>
   </div>
 
+  <div class="tilt-control" hidden>
+    <button type="button" aria-label="城市照片体感倾斜" aria-pressed="false" title="城市照片体感倾斜">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <g transform="rotate(18 12 12)"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></g>
+        <path d="M2 14q-1-5 4-9m-4 1 4-1-.5 4M22 10q1 5-4 9m4-1-4 1 .5-4"/>
+      </svg>
+    </button>
+    <span role="status"></span>
+  </div>
   <div class="dock">
     <button type="button" class="chip back country-reset" data-country-reset data-reset hidden
       aria-label="返回地球全景" title="返回地球全景">
@@ -171,11 +180,10 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
 
 <style>
   .country-exhibit { position:absolute; inset:0; z-index:3; pointer-events:none; opacity:0; visibility:hidden; transition:opacity .28s,visibility 0s .28s; }
-  .hero[data-country-scene] :is(.overlay,.note,.city-row,.canvas) { pointer-events:none; }
-  .hero[data-country-scene] :is(.overlay,.note,.city-row) { opacity:0; visibility:hidden; }
+  .hero[data-country-scene] :is(.overlay,.note,.city-row) { pointer-events:none; opacity:0; visibility:hidden; }
   .hero[data-country-scene] .city-row { display:none; }
   .hero[data-country-scene] .country-reset { align-self:flex-start; }
-  .hero[data-country-scene] .canvas { pointer-events:none; }
+  .hero[data-touch-scene] .canvas { pointer-events:none; }
   .hero[data-country-scene] .country-exhibit { opacity:1; visibility:visible; transition:opacity .45s .98s; }
   .story { position:absolute; width:min(44vw,calc((100vh - 248px) * 4 / 3),850px); right:6%; top:50%; transform:translateY(-46%); opacity:0; transition:opacity .24s,transform .32s; }
   .hero[data-country-scene] .story { pointer-events:auto; opacity:1; transform:translateY(-50%); transition:opacity .65s 1.28s, transform .85s 1.28s cubic-bezier(.2,.7,.2,1); }
@@ -252,7 +260,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
   .route { position:absolute;inset:0;width:100%;height:100%;overflow:visible; }
   .route path { stroke:#d4efff;stroke-width:1;fill:none;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .25s; }
   .hero[data-country-scene] .route path { stroke-dashoffset:0;transition:stroke-dashoffset .7s 1.15s ease; }
-  .markers :global(button) { position:absolute;transform:translate(-50%,-50%);border:0;padding:0;background:none;width:18px;height:18px;cursor:pointer;pointer-events:auto; }
+  .markers :global(button) { position:absolute;left:0;top:0;transform:translate(-50%,-50%);border:0;padding:0;background:none;width:18px;height:18px;cursor:pointer;pointer-events:auto; }
   .markers :global(button::after) { content:"";display:block;margin:auto;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 5px #fff,0 0 12px #9fe5ff;transition:box-shadow .32s; }
   .markers :global(button:is(:hover,[aria-pressed=true])::after) { box-shadow:0 0 0 4px #a2dfff55,0 0 0 5px #fff,0 0 16px 4px #8fcfff; }
   @media (prefers-reduced-motion:reduce) {
@@ -790,12 +798,32 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     transform:scale(calc(.94 + .06 * var(--reveal,0)));
     pointer-events:none;
   }
+  .tilt-control { position:absolute;bottom:8px;left:50%;transform:translateX(-50%);z-index:5; }
+  .tilt-control button {
+    display:grid;place-items:center;width:44px;height:44px;border-radius:50%;
+    color:white;background:#10141a99;border:1px solid #ffffff45;touch-action:manipulation;
+    transition:background .25s,color .25s;
+  }
+  .tilt-control button[aria-pressed=true] { background:#f6f6f4;color:#12171c; }
+  .tilt-control span:not(:empty) {
+    position:absolute;bottom:52px;left:50%;transform:translateX(-50%);width:max-content;
+    max-width:80vw;background:#10141af2;color:white;padding:8px 14px;border-radius:14px;font-size:13px;
+  }
+  .hero[data-touch-scene] .scene-photo[data-tilting]:not([data-drag]) .print {
+    transform:rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) rotateZ(-1deg);
+    transition:transform .16s ease-out;
+  }
+  .hero[data-touch-scene] .scene-photo[data-tilting]:not([data-drag]) .print::after {
+    display:block;opacity:1;pointer-events:none;
+    transform:translate(var(--gleam-x,0%),var(--gleam-y,0%));transition:transform .2s ease-out;
+    background:radial-gradient(ellipse at center,#fff7dd26,transparent 50%);
+  }
+  .hero[data-touch-scene] .scene-photo:is(:hover,:active) .print { transform:rotate(-1deg); }
+  .hero[data-touch-scene] .scene-photo:active .print { transform:scale(.985); }
   .hero[data-touch-scene] .scene-photo[data-drag] .print {
     animation-play-state:paused;transition:none;
     transform:translateX(var(--slide)) rotate(var(--roll));
   }
-  .hero[data-touch-scene] .scene-photo:is(:hover,:active) .print { transform:rotate(-1deg); }
-  .hero[data-touch-scene] .scene-photo:active .print { transform:scale(.985); }
   .hero[data-touch-scene] .print::after { display:none; }
   .hero[data-touch-scene] .print :global(img) { filter:none; }
   .hero[data-touch-scene] .markers :global(button) { width:33px;height:33px;border-radius:50%; }
@@ -866,6 +894,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
 
 <script>
   import Globe from "globe.gl";
+  import { setupPhotoTilt } from "./photoTilt.mjs";
   import cityCardPreviews from "../data/cityCardPreviews.json";
   import { ImageLoader, TextureLoader, TOUCH, Quaternion, Vector3 } from "three";
   import { SurfaceTiles } from "./SurfaceTiles";
@@ -997,21 +1026,16 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     let zoomFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
     const zoomDragDeadZone = 6;
     let zoomDrag: { pointerId: number; startX: number; targetRate: number; rate: number; active: boolean } | undefined;
-    let zoomDragFrame = 0;
     let lastZoomDragTime = 0;
     let suppressMapClick = false;
     function advanceZoomDrag(now: number) {
-      zoomDragFrame = 0;
       if (!zoomDrag?.targetRate) return;
       const elapsedSeconds = Math.min(50, Math.max(0, now - lastZoomDragTime)) / 1000;
       lastZoomDragTime = now;
       zoomDrag.rate += (zoomDrag.targetRate - zoomDrag.rate) * -Math.expm1(-elapsedSeconds / 0.14);
       if (elapsedSeconds > 0) zoomBy(zoomDrag.rate * elapsedSeconds, "drag");
-      zoomDragFrame = requestAnimationFrame(advanceZoomDrag);
     }
     function pauseZoomDrag() {
-      cancelAnimationFrame(zoomDragFrame);
-      zoomDragFrame = 0;
       if (zooming && zoomInput === "drag") {
         stopZoom();
         deferDetails(100);
@@ -1077,11 +1101,10 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         zoomDrag.rate = 0;
         pauseZoomDrag();
       }
-      zoomDrag.targetRate = targetRate;
-      if (targetRate && !zoomDragFrame) {
+      if (targetRate && zoomDrag.targetRate * targetRate <= 0) {
         lastZoomDragTime = performance.now();
-        zoomDragFrame = requestAnimationFrame(advanceZoomDrag);
       }
+      zoomDrag.targetRate = targetRate;
     });
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
       mapMode?.addEventListener(type, event => {
@@ -1220,7 +1243,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       })
       .onCustomLayerClick((f) => {
         const code = clickableCountryCode(f, countryByNumeric);
-        if (code) showCountry(code);
+        if (code && code !== selectedCode) showCountry(code);
       });
 
     // Selection updates existing materials and buffers without rebuilding boundaries.
@@ -1233,8 +1256,21 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     const displayRatio = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(displayRatio);
     let frameSeconds = 1 / 60;
+    // One resize at most per burst. Keep full resolution on fast devices.
+    let restoreTimer: ReturnType<typeof setTimeout>;
+    function beginMotion() {
+      clearTimeout(restoreTimer);
+      if (renderer.getPixelRatio() !== displayRatio || frameSeconds <= 1 / 40) return;
+      const scale = Math.sqrt(.02 / frameSeconds);
+      renderer.setPixelRatio(Math.max(.6, displayRatio * Math.max(.65, scale)));
+    }
     function restoreResolution() {
-      if (renderer.getPixelRatio() !== displayRatio) renderer.setPixelRatio(displayRatio);
+      if (renderer.getPixelRatio() === displayRatio) return;
+      clearTimeout(restoreTimer);
+      restoreTimer = setTimeout(() => {
+        if (advanceFlight || zooming || interacting || mouseCoasting) return restoreResolution();
+        renderer.setPixelRatio(displayRatio);
+      }, 300);
     }
     root.dataset.textureWidth = String(dayTexture.image.width);
 
@@ -1251,7 +1287,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     let flightUntil = 0;
     let advanceFlight: ((now: number) => void) | undefined;
     let settleTimer: ReturnType<typeof setTimeout>;
-    const cameraBusy = () => interacting || zooming || mouseCoasting || performance.now() < detailAfter;
+    const cameraBusy = () => !!advanceFlight || interacting || zooming || mouseCoasting || performance.now() < detailAfter;
     const imageCache = new TileImageCache(coarse ? 48 * 1024 * 1024 : 96 * 1024 * 1024);
     const priorities = new TilePriority();
     const tileImageLoader = new ImageLoader();
@@ -1371,7 +1407,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     const pendingRotation = (controls as typeof controls & {
       _sphericalDelta: { theta: number; phi: number };
     })._sphericalDelta;
-    const syncPicking = () => world.enablePointerInteraction(!mouseDragging && !mouseCoasting && !zooming);
+    const syncPicking = () => world.enablePointerInteraction(!advanceFlight && !mouseDragging && !mouseCoasting && !zooming);
     function stopMouseCoast() {
       if (!mouseCoasting) return;
       mouseCoasting = false;
@@ -1405,6 +1441,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     controls.autoRotateSpeed = 0.35;
     // Wheel and pinch share the same camera easing and zoom limit below.
     controls.enableZoom = false;
+    const overviewPan = controls.enablePan;
     controls.touches.TWO = TOUCH.DOLLY_ROTATE;
     controls.minDistance = 100 * (1 + regionalAltitude);
     controls.maxDistance = 520; // Allow the original distant opening pose.
@@ -1468,11 +1505,13 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       zooming = false;
       wheelVelocity = 0;
       wheelTail = 0;
+      restoreResolution();
       syncPicking();
     }
     function interruptFlight() {
       if (!advanceFlight && performance.now() >= flightUntil) return;
       advanceFlight = undefined;
+      syncPicking();
       restoreResolution();
       flightUntil = 0;
       world.pointOfView(world.pointOfView(), 0);
@@ -1493,7 +1532,10 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       } else {
         next = targetLogAltitude + offset * Math.exp(-elapsed / 0.053);
       }
-      const done = Math.abs(next - targetLogAltitude) < 0.002;
+      const atLimit = targetLogAltitude === Math.log(zoomFloor)
+        || targetLogAltitude === Math.log(overviewMaxDistance / 100 - 1);
+      const done = Math.abs(next - targetLogAltitude) < 0.00035
+        && (zoomInput !== "drag" || !zoomDrag?.targetRate || atLimit);
       world.camera().position.setLength(100 * (1 + Math.exp(done ? targetLogAltitude : next)));
       if (done) {
         stopZoom();
@@ -1514,6 +1556,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         frameSeconds += (Math.min(deltaTime, 0.2) - frameSeconds) * 0.15;
       }
       advanceFlight?.(now);
+      if (zoomDrag?.targetRate) advanceZoomDrag(now);
       if (zooming) tickZoom(now);
       if (!mouseDragging && !mouseCoasting) return updateOrbit(deltaTime);
 
@@ -1574,6 +1617,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
           world.camera().position.setLength(100 * (1 + Math.exp(targetLogAltitude)));
           deferDetails(100);
         } else {
+          beginMotion();
           zooming = true;
           syncPicking();
           root.dataset.tileMotion = "moving";
@@ -1583,6 +1627,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     el.addEventListener(
       "wheel",
       (e) => {
+        if (framing) return;
         e.stopPropagation();
         if (!(e.ctrlKey || e.metaKey)) return;
         e.preventDefault();
@@ -1600,7 +1645,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       Math.hypot(event.touches[0].clientX - event.touches[1].clientX,
         event.touches[0].clientY - event.touches[1].clientY);
     canvas.addEventListener("touchstart", event => {
-      pinchDistance = event.touches.length === 2 ? fingerDistance(event) : 0;
+      pinchDistance = !framing && event.touches.length === 2 ? fingerDistance(event) : 0;
       if (pinchDistance && event.cancelable) event.preventDefault();
     }, { passive: false });
     canvas.addEventListener("touchmove", event => {
@@ -1690,7 +1735,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         altitude,
       };
     }
-    function frameGlobe(amount: number) {
+    function frameGlobe(amount: number, updatePaths = true) {
       if (framing === 1 && amount !== 1) passes.removeAttribute("data-left-framed");
       if (amount === 1 && framing !== 1) schedulePasses();
       framing = amount;
@@ -1708,7 +1753,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         const span = 1 + amount * Math.max(0, radius / (h * .61) - 1);
         cam.setViewOffset(w,h,w*(1-span)/2,
           ((h/2-limb)*span+radius)*amount+h*(1-span)/2,w*span,h*span);
-        if (amount === 1) {
+        if (amount === 1 && updatePaths) {
           passes.toggleAttribute("data-left-framed",true);
           flybys.hidden = false;
           passes.style.setProperty("--station-track",`path("M-60 0 Q${w*.46} ${limb*.86} ${w+60} ${limb*.72}")`);
@@ -1722,7 +1767,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const span = 1 + amount * Math.max(0, radius / (w * .54) - 1);
       cam.setViewOffset(w, h, (w * .09 * span + radius) * amount + w * (1 - span) / 2,
         h * (1 - span) / 2, w * span, h * span);
-      if (amount === 1) {
+      if (amount === 1 && updatePaths) {
         passes.toggleAttribute("data-left-framed", true);
         passes.style.setProperty("--meteor-track",
           `path("M${w*1.03} 0 Q${w*.43} ${h*.09} ${-w*.22} ${h*.91}")`);
@@ -1744,8 +1789,10 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const cam = world.camera();
       cam.updateMatrixWorld();
       const w = el.clientWidth, h = el.clientHeight;
-      const endX = story.offsetLeft + photo.offsetLeft + 6;
-      const endY = story.offsetTop - story.offsetHeight / 2 + photo.offsetTop + photo.offsetHeight / 2;
+      // Finish all layout reads before moving the markers.
+      const top = story.offsetTop;
+      const endX = verticalFrame ? w / 2 + photo.offsetWidth * .39 : story.offsetLeft + photo.offsetLeft + 6;
+      const endY = top + photo.offsetTop + (verticalFrame ? 7 : (photo.offsetHeight - story.offsetHeight) / 2);
       const points = sceneCountry.cities.map(city => {
         const point = world.getCoords(city.lat, city.lng, .004);
         const projected = new Vector3(point.x,point.y,point.z).project(cam);
@@ -1771,15 +1818,11 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       }
       for (const {city,x,y} of points) {
         const marker = markers.get(city.id)!;
-        marker.style.left = x + "px";
-        marker.style.top = y + "px";
+        marker.style.translate = `${x}px ${y}px`;
         if (city.id === currentStop) {
           if (verticalFrame) {
-            const tx = w / 2 + photo.offsetWidth * .39;
-            const ty = story.offsetTop + photo.offsetTop + 7;
-            const elbowY = Math.min(h*.39,story.offsetTop-18);
-            const corner = story.offsetTop - 8;
-            route.setAttribute("d",`M${x} ${y} V${elbowY} L${tx} ${corner} V${ty}`);
+            const elbowY = Math.min(h*.39,top-18);
+            route.setAttribute("d",`M${x} ${y} V${elbowY} L${endX} ${top-8} V${endY}`);
             continue;
           }
           const elbow = Math.max(x + 14, endX - w * .085);
@@ -1789,6 +1832,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     }
     // Keep the hit area stationary while the print tilts inside it.
     const print = photo.querySelector<HTMLElement>(".print")!;
+    const tilt = setupPhotoTilt(root.querySelector(".tilt-control"), photo);
     photo.addEventListener("pointermove", event => {
       if (reduceMotion || event.pointerType !== "mouse") return;
       const x = event.offsetX / photo.clientWidth;
@@ -1964,10 +2008,11 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         const {lat,lng} = world.pointOfView();
         pov = {...pov,lat,lng};
       }
-      if (targetFrame || fromFrame) {
-        el.inert = true;
-
-      } else el.inert = false;
+      // Lock camera gestures, but allow Globe.gl to pick desktop countries after landing.
+      controls.enableRotate = !targetFrame;
+      controls.enablePan = !targetFrame && overviewPan;
+      el.inert = !!(targetFrame || fromFrame);
+      const inertAfterFlight = !!targetFrame && touchScene();
       if (entered) finishIntro();
       stopZoom();
       stopMouseCoast();
@@ -1983,15 +2028,13 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         world.pointOfView(pov, ms);
         if (!ms && (targetFrame || fromFrame)) frameGlobe(targetFrame);
         if (!ms) {
-          el.inert = !!targetFrame;
+          el.inert = inertAfterFlight;
           positionStops();
         }
       } else {
         // Follow the shorter great-circle arc, including across the date line.
         // Choose once per flight to avoid reallocating buffers on every frame.
-        if (frameSeconds > 1 / 40) {
-          renderer.setPixelRatio(Math.max(0.6, displayRatio * Math.sqrt(0.02 / frameSeconds)));
-        }
+        beginMotion();
         const position = world.camera().position;
         const origin = position.clone().normalize();
         const startRadius = position.length();
@@ -2010,18 +2053,21 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
           partial.identity().slerp(rotation, progress);
           position.copy(origin).applyQuaternion(partial).multiplyScalar(radius);
           if (targetFrame || fromFrame) {
-            frameGlobe(fromFrame + (targetFrame - fromFrame) * progress);
+            frameGlobe(fromFrame + (targetFrame - fromFrame) * progress, t === 1);
             if (targetFrame && t > .48) {
               world.camera().lookAt(0,0,0);
               positionStops();
             }
-            if (t === 1) el.inert = !!targetFrame;
+            if (t === 1) el.inert = inertAfterFlight;
           }
           if (t === 1) {
             advanceFlight = undefined;
+            syncPicking();
             restoreResolution();
+            if (now >= detailAfter) deferDetails(100);
           }
         };
+        syncPicking();
       }
       updateTiles();
     }
@@ -2054,6 +2100,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const selected = countries.find((c) => c.code === selectedCode);
       root.toggleAttribute("data-country-scene",active);
       root.toggleAttribute("data-touch-scene",touchScene());
+      tilt.show(touchScene() && !!selected?.cities.length);
       if (touchScene()) setMapInteractive(false);
       exhibit.inert = !active;
       if (active) {
