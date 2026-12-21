@@ -696,6 +696,7 @@ const countries = [...groups.values()];
   import { createSurfaceMaterial } from "./earthSurface";
   import { useGlobeSpherePicking } from "./globePicking";
   import { HighlightLayer } from "./HighlightLayer";
+  import { createGlobeStars } from "./globeStars";
   import { buildHighlightPolygons, clickableCountryCode, isProvinceHighlight } from "./globeHighlights";
   import { feature } from "topojson-client";
   import { geoCentroid, geoBounds } from "d3-geo";
@@ -1115,7 +1116,7 @@ const countries = [...groups.values()];
     world.scene().add(satellite);
     overview.visible = false;
     const globeScene = world.scene();
-    globeScene.add(overview);
+    globeScene.add(overview, createGlobeStars());
     // The inset sphere stays inside the faceted, opaque base globe.
     const occluderRadius = world.getGlobeRadius() - 0.1;
     const eyePosition = new Vector3();
