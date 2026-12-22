@@ -15,7 +15,7 @@ export function tiltAngles([x,y,z], [x0,y0,z0], angle) {
   return [limit(dy*c - dx*s), limit(dx*c + dy*s)];
 }
 
-export function setupPhotoTilt(control, photo) {
+export function setupPhotoTilt(control, photo, onAngles = null) {
   const button = control.querySelector("button");
   const status = control.querySelector("span");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -33,6 +33,7 @@ export function setupPhotoTilt(control, photo) {
     frame = requestAnimationFrame(() => {
       frame = 0;
       const [pitch,yaw] = tiltAngles(latest, origin, angle());
+      if (onAngles) return onAngles(pitch,yaw);
       photo.style.setProperty("--tilt-x", -pitch + "deg");
       photo.style.setProperty("--tilt-y", yaw + "deg");
       photo.style.setProperty("--gleam-x", -yaw*3.5 + "%");
@@ -57,6 +58,7 @@ export function setupPhotoTilt(control, photo) {
       cancelAnimationFrame(frame);
       frame = 0;
       origin = null;
+      onAngles?.(0,0);
       photo.removeAttribute("data-tilting");
     }
   }

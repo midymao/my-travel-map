@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import HomeGlobe from "../components/HomeGlobe.astro";
+import ChinaRelief from "../components/ChinaRelief.astro";
 import HomeLoading from "../components/HomeLoading.astro";
 import { packs } from "../data/postcard-packs.mjs";
 ---
@@ -13,16 +14,38 @@ import { packs } from "../data/postcard-packs.mjs";
   <link slot="head" rel="preload" as="image" href="/textures/earth-day-4k.webp" media="(pointer: coarse)" crossorigin="anonymous" fetchpriority="high" />
   <HomeLoading />
   <div data-home-content data-postcard-assets={JSON.stringify(packs.map(pack => pack.manifest.url))}>
-  <HomeGlobe />
+  <div class="journey">
+    <div class="stage">
+      <HomeGlobe />
+      <ChinaRelief />
+    </div>
+  </div>
   <main style="max-width:860px;margin:0 auto;padding:1rem 1.5rem 5rem">
     <p style="margin-top:4rem;font-size:.75rem;opacity:.4;line-height:1.7">
       地球影像：NASA Blue Marble 与 Solar System Scope（CC BY 4.0）。<br />
       高清卫星影像：<a href="https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer" style="color:inherit">Esri World Imagery</a>，来源包括 Esri、Maxar、Earthstar Geographics 及 GIS 用户社区。
       <br />中国省级边界：<a href="https://geojson.cn/data/atlas/tiandi" style="color:inherit">GeoJSON.CN（天地图数据）</a>。
+      <br />地形高程：<a href="https://registry.opendata.aws/terrain-tiles/" style="color:inherit">Mapzen Terrain Tiles</a>
+      · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" style="color:inherit">USGS, NASA, NOAA 及其他数据来源</a>。
     </p>
   </main>
   </div>
 </Base>
+
+<style>
+  @media screen {
+    .journey { --frame-height:max(560px,calc(100svh - var(--site-header-height))); }
+    .journey[data-atlas] { height:calc(2 * var(--frame-height)); }
+    .journey[data-atlas] .stage {
+      position:sticky;top:min(var(--site-header-height),calc(100svh - var(--frame-height)));
+      height:var(--frame-height);overflow:clip;isolation:isolate;background:#07090b;
+    }
+  }
+  @media (max-width:959px),(pointer:coarse) {
+    .journey { --frame-height:calc(100svh - var(--site-header-height)); }
+    .journey[data-atlas] :global(.hero) { height:var(--frame-height);min-height:0; }
+  }
+</style>
 
 <script>
   const home = document.querySelector<HTMLElement>("[data-home-content]")!;
