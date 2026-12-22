@@ -369,6 +369,26 @@ const menus = [
     .header-actions { gap: 0.35rem; }
     .menu-toggle { padding-inline: 0.55rem; }
   }
+  @media (pointer: coarse) and (max-width: 1024px) and (max-height: 600px),
+         (pointer: coarse) and (max-width: 600px) {
+    .site-header nav { padding-inline: clamp(8px, 3vw, 20px); gap: 4px; }
+    .brand { min-width: 44px; }
+    .brand-logo { width: clamp(44px, 12vw, 52px); height: 44px; }
+    .header-actions { gap: clamp(2px, 1.2vw, 12px); }
+    .menu-toggle, .menu-toggle:hover {
+      padding-inline: clamp(6px, 2.3vw, 14px);
+      border: none; border-radius: 999px; background: transparent; box-shadow: none;
+      font-size: clamp(.78rem, 3.55vw, .92rem); font-weight: 400;
+      letter-spacing: .045em; color: #e1e0de;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .menu-toggle:is(:active,:focus-visible,[aria-expanded="true"]) {
+      color: white; background: rgba(255,255,255,.11);
+    }
+  }
+  @media (pointer: coarse) and (max-width: 350px) {
+    .postcard-link svg { display: none; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .nav-drawer[open], .drawer-shade { animation: none; }
     .menu-toggle, .drawer-close, .menu-links a { transition: none; }

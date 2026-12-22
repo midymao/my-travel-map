@@ -43,6 +43,7 @@ export function setupPhotoTilt(control, photo) {
 
   function sync() {
     control.hidden = !visible || reduced.matches || !navigator.maxTouchPoints;
+    control.inert = control.hidden;
     button.setAttribute("aria-pressed", String(enabled));
     const active = enabled && !control.hidden && inView && !document.hidden;
     if (active === listening) return;
