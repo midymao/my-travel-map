@@ -1856,7 +1856,13 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       return cityCardPreviews[name];
     }
     let sceneRequest = 0;
-    let swipe: {id:number;x:number;y:number;start:number;delta:number;next?:string} | undefined;
+    let swipe: {id:number;x:number;y:number;start:number;width:number;next?:string} | undefined;
+    let swipeAnimation: Animation | undefined;
+    function adjacentStop(dx: number) {
+      const list = sceneCountry.cities;
+      const i = list.findIndex(city => city.id === currentStop);
+      return list[(i + (dx < 0 ? 1 : -1) + list.length) % list.length];
+    }
     let suppressTap = false;
     function clearSwipe() {
       swipe = undefined;
@@ -1867,7 +1873,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     photo.addEventListener("pointerdown", e => {
       suppressTap = false;
       if (!touchScene() || sceneCountry?.cities.length < 2 || !e.isPrimary || e.button !== 0) return;
-      swipe = {id:e.pointerId,x:e.clientX,y:e.clientY,start:e.timeStamp,delta:0};
+      swipe = {id:e.pointerId,x:e.clientX,y:e.clientY,start:e.timeStamp,width:photo.clientWidth};
       photo.setPointerCapture(e.pointerId);
     });
     photo.addEventListener("pointermove", e => {
@@ -1875,20 +1881,18 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const dx = e.clientX - swipe.x;
       if (!swipe.next) {
         const dy = Math.abs(e.clientY - swipe.y);
-        if (Math.max(Math.abs(dx),dy) < 8) return;
-        if (dy >= Math.abs(dx)) { clearSwipe(); return; }
+        if (dy > 12 && dy > Math.abs(dx) * 1.35) { clearSwipe(); return; }
+        if (Math.abs(dx) < 6 || Math.abs(dx) <= dy) return;
+        swipeAnimation?.cancel();
       }
       suppressTap = true;
-      swipe.delta = dx;
-      const list = sceneCountry.cities;
-      const i = list.findIndex(city => city.id === currentStop);
-      const next = list[(i + (dx < 0 ? 1 : -1) + list.length) % list.length];
+      const next = adjacentStop(dx);
       if (swipe.next !== next.id) {
         swipe.next = next.id;
         photo.style.setProperty("--preview",`url("${sceneSource(next)}") center/cover, url("${scenePreview(next)}")`);
       }
       if (reduceMotion) return;
-      const fraction = Math.max(-1,Math.min(1,dx / photo.clientWidth));
+      const fraction = Math.max(-1,Math.min(1,dx / swipe.width));
       photo.toggleAttribute("data-drag",true);
       photo.style.setProperty("--slide",fraction * 83 + "%");
       photo.style.setProperty("--roll",fraction * 6 + "deg");
@@ -1896,11 +1900,19 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     });
     photo.addEventListener("pointerup", e => {
       if (!swipe || e.pointerId !== swipe.id) return;
-      const {delta,start,next} = swipe;
+      // A quick flick can end before the browser delivers its first pointermove.
+      const {x,y,start,next,width} = swipe;
+      const delta = e.clientX - x;
       const distance = Math.abs(delta);
-      const commit = next && (distance > photo.clientWidth * .22 ||
-        (distance > 24 && distance / Math.max(1,e.timeStamp-start) > .45));
-      const from = next ? getComputedStyle(print).transform : "none";
+      const horizontal = distance > Math.abs(e.clientY - y);
+      const threshold = Math.min(48, Math.max(30, width * .12));
+      const commit = horizontal && (distance >= threshold ||
+        (distance >= 16 && distance / Math.max(1,e.timeStamp-start) >= .25));
+      if (commit) {
+        suppressTap = true;
+        swipeAnimation?.cancel();
+      }
+      const from = (next || commit) && !reduceMotion ? getComputedStyle(print).transform : "none";
       if (commit && !reduceMotion && print.childElementCount) {
         const outgoing = print.cloneNode(true) as HTMLElement;
         outgoing.setAttribute("aria-hidden","true");
@@ -1913,8 +1925,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         exit.onfinish = () => outgoing.remove();
       }
       clearSwipe();
-      if (commit) selectStop(sceneCountry.cities.find(city => city.id === next), Math.sign(delta));
-      else if (next && !reduceMotion) print.animate([{transform:from},{transform:"rotate(-1deg)"}],{duration:240,easing:"ease-out"});
+      if (commit) selectStop(adjacentStop(delta), Math.sign(delta));
+      else if (next && !reduceMotion) swipeAnimation = print.animate([{transform:from},{transform:"rotate(-1deg)"}],{duration:180,easing:"ease-out"});
     });
     photo.addEventListener("pointercancel", clearSwipe);
     photo.addEventListener("click", e => {
@@ -1949,9 +1961,9 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       image.onload = () => {
         if (request !== sceneRequest || currentStop !== city.id) return;
         const previous = print.lastElementChild;
-        if (swipeDirection && !reduceMotion) {
+        if (swipeDirection && !reduceMotion && !swipe?.next) {
           print.replaceChildren(image);
-          print.animate([{transform:`translateX(${-swipeDirection*5}%) scale(.95)`},{transform:"rotate(-1deg)"}],
+          swipeAnimation = print.animate([{transform:`translateX(${-swipeDirection*5}%) scale(.95)`},{transform:"rotate(-1deg)"}],
             {duration:320,easing:"cubic-bezier(.2,.75,.2,1)"});
           return;
         }
