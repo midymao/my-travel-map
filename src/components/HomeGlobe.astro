@@ -26,8 +26,6 @@ for (const p of places) {
     title: p.data.title,
     lat: p.data.coords[0],
     lng: p.data.coords[1],
-    date: p.data.date ?? "",
-    summary: p.data.summary,
     href: `/places/${p.id}/`,
     image: placeImages[p.id] ?? null,
   });
@@ -141,40 +139,12 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         <path class="reset-meridian" d="M7 12h10M12 7c-2.8 2-2.8 8 0 10 2.8-2 2.8-8 0-10Z" stroke-width="1"/>
       </svg>
     </button>
-    <div class="card" data-card tabindex="-1" role="region" aria-labelledby="globe-city-title" hidden>
-      <div class="card-media" data-card-media hidden>
-        <img data-card-image alt="" width="1280" height="720" decoding="async" hidden />
-      </div>
-      <div class="card-body">
-        <h3 data-card-title id="globe-city-title"></h3>
-        <p class="meta" data-card-meta></p>
-        <p data-card-summary></p>
-        <a data-card-link href="#">进入这座城市 →</a>
-      </div>
-    </div>
-    {countries.filter(country => country.cities.length).map(country => (
-      <ul class="city-row" data-cities-of={country.code} aria-label={`${country.name}城市导航`} hidden>
-        <li>
-          <button type="button" class="chip back" data-reset aria-label="返回地球全景" title="返回地球全景">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />
-              <circle cx="12" cy="12" r="5" />
-            </svg>
-          </button>
-        </li>
-        {country.cities.map(city => (
-          <li><button type="button" class="chip city" data-country={country.code} data-city={city.id}
-            aria-pressed="false">{city.title}</button></li>
-        ))}
-      </ul>
-    ))}
   </div>
 </section>
 
 <style>
   .country-exhibit { position:absolute; inset:0; z-index:3; pointer-events:none; opacity:0; visibility:hidden; transition:opacity .28s,visibility 0s .28s; }
-  .hero[data-country-scene] :is(.overlay,.note,.city-row) { pointer-events:none; opacity:0; visibility:hidden; }
-  .hero[data-country-scene] .city-row { display:none; }
+  .hero[data-country-scene] :is(.overlay,.note) { pointer-events:none; opacity:0; visibility:hidden; }
   .hero[data-country-scene] .country-reset { align-self:flex-start; }
   .hero[data-touch-scene] .canvas { pointer-events:none; }
   .hero[data-country-scene] .country-exhibit { opacity:1; visibility:visible; transition:opacity .45s .98s; }
@@ -422,8 +392,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
   .dock > * {
     pointer-events: auto;
   }
-  .city-row { flex-shrink: 0; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
-  .city-row[hidden] { display: none; }
   .chip {
     padding: 0.5rem 1rem;
     border-radius: 999px;
@@ -448,99 +416,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     padding: 0;
   }
   .chip.back:focus-visible { outline: 2px solid #c4e0f4; outline-offset: 2px; }
-  @media (hover: hover) and (pointer: fine) {
-    .city-row .city {
-      transition: background-color .18s ease, border-color .18s ease, color .18s ease;
-    }
-    .city-row .city:active { background-color: #40566c; }
-    .city-row .city:focus-visible { outline: 2px solid #c4e0f4; outline-offset: 2px; }
-  }
-  .city-row .city.active {
-    background-color: #ded4c2;
-    border-color: #ded4c2;
-    color: #171a20;
-  }
-  .card {
-    width: min(100%, 28rem);
-    min-height: 0;
-    max-height: min(62svh, 32rem);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(8, 12, 18, 0.96);
-    backdrop-filter: blur(10px);
-  }
-  .card[hidden] {
-    display: none;
-  }
-  .drawer-country-name { display: none; }
-  .card-media {
-    position: relative;
-    flex: 0 0 auto;
-    min-height: 0;
-    aspect-ratio: 16 / 9;
-    background: #111b27;
-  }
-  .card-media[hidden], .card-media img[hidden] {
-    display: none;
-  }
-  .card-media img {
-    position: absolute;
-    inset: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: var(--card-image-fit, cover);
-  }
-  .card-media { overflow: hidden; }
-  .card-media img[data-preview] { filter: blur(9px); transform: scale(1.06); }
-  @media (prefers-reduced-motion: no-preference) {
-    .card-media img[data-photo-ready] { animation: city-photo-in .22s ease-out; }
-    @keyframes city-photo-in {
-      from { filter: blur(3px); }
-    }
-  }
-  .card-body {
-    min-height: 0;
-    padding: 1rem 1.2rem;
-    overflow-y: auto;
-    line-height: 1.6;
-  }
-  @media (max-width: 760px), (pointer: coarse) {
-    .card {
-      overflow-y: auto;
-      overscroll-behavior-y: contain;
-      touch-action: pan-y pinch-zoom;
-    }
-    .card-body {
-      flex: 0 0 auto;
-      overflow: visible;
-    }
-  }
-  @media (max-height: 650px) {
-    .card-media {
-      aspect-ratio: auto;
-      height: 100px;
-    }
-  }
-  .card h3 {
-    margin: 0;
-    font-size: 1.4rem;
-  }
-  .card .meta {
-    margin: 0.25rem 0 0.7rem;
-    opacity: 0.6;
-    font-size: 0.9rem;
-  }
-  .card p {
-    margin: 0 0 0.6rem;
-  }
-  .card a {
-    color: #9ecbff;
-  }
-
   .country-reset {
     align-self: flex-start;
   }
@@ -554,7 +429,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     .country-code { font-size: 8px; }
     .note { top: auto; bottom: 18px; left: 20px; right: 20px; text-align: left; font-size: 10px; }
     .dock { left: 20px; right: 20px; bottom: 70px; max-height: min(54svh, 380px); }
-    .card { max-height: min(54svh, 380px); }
     .overlay h1 { font-size: 1.65rem; }
   }
   @media (pointer: coarse) {
@@ -619,44 +493,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       padding-inline: 8px;
     }
     .country-drawer-toggle svg { flex-shrink: 0; }
-    .city-row {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      overscroll-behavior-x: contain;
-      scrollbar-width: none;
-      padding: 3px 8px 3px 3px;
-    }
-    .city-row li { flex: 0 0 auto; }
-    .city-row .chip { min-height: 44px; white-space: nowrap; }
-    .card {
-      --mobile-card-photo-height: min(252px, calc((100vw - 26px) * .5625), 42svh);
-      position: absolute;
-      bottom: calc(100% + 8px);
-      width: min(100%, 28rem);
-      max-height: min(55svh, 380px);
-      animation: city-card-in .24s cubic-bezier(.22, .78, .24, 1) both;
-    }
-    .card:has(.card-media:not([hidden])) {
-      max-height: calc(var(--mobile-card-photo-height) + 5.5rem + 2px);
-    }
-    .card-media {
-      height: var(--mobile-card-photo-height);
-      aspect-ratio: auto;
-      background: #080c12;
-    }
-    .card-media img { object-fit: cover; }
-    .card-body { padding-block-start: .75rem; }
-    .card h3 { line-height: 1.75rem; }
-    .card .meta {
-      line-height: 1.125rem;
-      margin-block: .125rem .25rem;
-    }
-    .card h3, .card .meta {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .card [data-card-summary] { line-height: 1.5rem; }
     .map-actions {
       position: absolute;
       inset: auto 0 8px;
@@ -1000,11 +836,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
   @media (pointer: coarse) and (orientation: portrait) and (max-width: 760px) {
     .hero { min-height: 0; }
   }
-  @keyframes city-card-in {
-    from { opacity: 0; transform: translateY(10px); }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .card { animation: none; }
     .country-drawer, .country-navigation, .country-drawer.is-open .country-navigation, .country-drawer-toggle, .country-drawer-toggle svg { transition: none; }
     .country-nav-button, .country-code, .country-dot { transition: none; }
     .country-nav-button:is(:hover, :focus-visible, :active) { transform: none; }
@@ -1215,6 +1047,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     let demonstratedMap = false;
     function setMapInteractive(active: boolean) {
       if (!mapMode) return;
+      if (active) wakeOverview();
       root.toggleAttribute("data-map-interactive", active);
       mapMode.setAttribute("aria-pressed", String(active));
       if (!active) {
@@ -1292,13 +1125,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       });
     });
     const loadingEl = root.querySelector("[data-globe-loading]");
-    const card = root.querySelector<HTMLElement>("[data-card]");
-    const cardTitle = root.querySelector("[data-card-title]");
-    const cardMeta = root.querySelector("[data-card-meta]");
-    const cardSummary = root.querySelector("[data-card-summary]");
-    const cardLink = root.querySelector("[data-card-link]");
-    const cardMedia = root.querySelector("[data-card-media]");
-    const cardImage = root.querySelector("[data-card-image]");
     const countries = JSON.parse(root.dataset.countries);
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
@@ -1310,6 +1136,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       .width(el.clientWidth)
       .height(el.clientHeight)
       .backgroundColor("rgba(0,0,0,0)");
+    // No default globe frames behind the loading screen during asset fetches.
+    world.pauseAnimation();
     const renderer = world.renderer();
     const textureLimit = Math.min(
       renderer.capabilities.maxTextureSize,
@@ -1348,7 +1176,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     });
     const [dayTexture, topo, chinaProvinces] = await Promise.all([
       loadDayTexture(),
-      fetch("/data/countries-50m.json").then((r) => {
+      fetch("/data/home-countries.json").then((r) => {
         if (!r.ok) throw new Error(`国家边界加载失败：HTTP ${r.status}`);
         return r.json();
       }),
@@ -2109,7 +1937,45 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     let swipe: {id:number;x:number;y:number;start:number;width:number;next?:string;locked?:boolean;fraction:number} | undefined;
     let swipeAnimation: Animation | undefined;
     let departing: HTMLElement | undefined;
-    const sceneImages = new Map<string, HTMLImageElement>();
+    // Reuse one decode for intent, first display and repeat visits.
+    const sceneImages = new Map<string, {image:HTMLImageElement;ready:boolean;done:Promise<void>}>();
+    function scenePhoto(city,foreground=false){
+      const existing=sceneImages.get(city.id);
+      if(existing){
+        if(foreground)existing.image.fetchPriority="high";
+        sceneImages.delete(city.id);
+        sceneImages.set(city.id,existing);
+        return existing;
+      }
+      const image=new Image();
+      image.decoding="async";
+      image.fetchPriority=foreground?"high":"low";
+      image.src=sceneSource(city);
+      const entry={image,ready:false,done:Promise.resolve()};
+      entry.done=image.decode().catch(()=>{
+        image.src=city.image.src;
+        return image.decode();
+      }).then(()=>{entry.ready=true}).catch(()=>{
+        if(sceneImages.get(city.id)===entry)sceneImages.delete(city.id);
+      });
+      sceneImages.set(city.id,entry);
+      if(sceneImages.size>(coarse?6:10))sceneImages.delete(sceneImages.keys().next().value!);
+      return entry;
+    }
+    const firstStop=country=>country.cities.find(city=>city.id==="sydney")??country.cities[0];
+    let intentTimer=0;
+    root.querySelectorAll<HTMLButtonElement>("[data-country-btn]").forEach(button=>{
+      const warm=()=>{
+        const country=countries.find(c=>c.code===button.dataset.countryBtn);
+        const city=country && firstStop(country);
+        if(city?.image && !navigator.connection?.saveData)scenePhoto(city);
+      };
+      button.addEventListener("pointerenter",e=>{
+        if(e.pointerType==="mouse")intentTimer=window.setTimeout(warm,100);
+      });
+      button.addEventListener("pointerleave",()=>clearTimeout(intentTimer));
+      button.addEventListener("focus",warm);
+    });
     function lockSwipe(dx: number, dy: number) {
       if (!swipe) return false;
       if (swipe.locked) return true;
@@ -2249,14 +2115,14 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       exhibit.querySelectorAll<HTMLButtonElement>("button").forEach(button =>
         button.setAttribute("aria-pressed", String(button.dataset.stop === city.id)));
       if (!city.image) { print.replaceChildren(); positionStops(); return; }
-      const ready = sceneImages.get(city.id);
-      const image = ready ?? new Image();
+      const entry=scenePhoto(city,true);
+      const image=entry.image;
       const postcard = australianPostcards.get(city.id);
       image.alt = postcard ? city.title + "旅行明信片" : city.image.alt;
       image.style.objectPosition = postcard ? "center" : city.image.position;
       image.fetchPriority = "high";
-      if (ready && swipeDirection) {
-        print.replaceChildren(ready);
+      if (entry.ready && swipeDirection) {
+        print.replaceChildren(image);
       } else if (!print.childElementCount || swipeDirection) {
         const preview = new Image();
         preview.alt = image.alt;
@@ -2284,12 +2150,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
             };
         } else previous?.remove();
       };
-      if (ready) display();
-      else {
-        image.onerror = () => { image.onerror = null; image.src = city.image.src; };
-        image.onload = display;
-        image.src = sceneSource(city);
-      }
+      if(entry.ready)display();
+      else entry.done.then(()=>{if(entry.ready)display()});
       positionStops(animateStop);
       if (!touchScene() && !reduceMotion && framing === 1) route.animate([{strokeDashoffset:1},{strokeDashoffset:0}],{duration:400});
     }
@@ -2299,7 +2161,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       clearSwipe();
       departing?.remove();
       swipeAnimation?.cancel();
-      sceneImages.clear();
       sceneCountry = country;
       currentStop = "";
       markers.clear();
@@ -2309,16 +2170,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       route.removeAttribute("d");
       exhibit.hidden = !country.cities.length;
       if (exhibit.hidden) return;
-      if (touchScene()) {
-        for (const city of country.cities) {
-          if (!city.image) continue;
-          const image = new Image();
-          image.src = sceneSource(city);
-          image.decode().then(() => {
-            if (sceneCountry === country) sceneImages.set(city.id, image);
-          }).catch(() => {}); // Normal image loading retries with the original source.
-        }
-      }
       story.toggleAttribute("data-single", country.cities.length === 1);
       story.toggleAttribute("data-same-name", country.cities.length === 1 && country.name === country.cities[0].title);
       story.setAttribute("aria-label", country.name + "旅行照片");
@@ -2338,7 +2189,15 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
           if (selector === ".markers") markers.set(city.id, button);
         }
       }
-      selectStop(country.cities.find(city => city.id === "sydney") ?? country.cities[0]);
+      const first=firstStop(country);
+      selectStop(first);
+      const generation=sceneRequest;
+      if(first.image && !navigator.connection?.saveData)void scenePhoto(first).done.then(async()=>{
+        for(const city of country.cities){
+          if(generation!==sceneRequest || sceneCountry!==country || document.hidden)return;
+          if(city!==first && city.image)await scenePhoto(city).done;
+        }
+      });
     }
     function flyTo(pov: { lat?: number; lng?: number; altitude?: number }, ms = FLY_MS) {
       const fromFrame = framing;
@@ -2458,7 +2317,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         sceneCountry = undefined;
         cancelAnimationFrame(routeFrame);
         routeAnchor = undefined;
-        sceneImages.clear();
+        ++sceneRequest;
+        print.replaceChildren();
         clearSwipe();
         currentStop = "";
       }
@@ -2469,9 +2329,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const reset = root.querySelector<HTMLButtonElement>("[data-country-reset]")!;
       reset.hidden = !selected || (selected.cities.length > 0 && !active);
       reset.inert = reset.hidden;
-      root.querySelectorAll("[data-cities-of]").forEach(section => {
-        section.hidden = section.dataset.citiesOf !== selectedCode;
-      });
       root
         .querySelectorAll("[data-country-btn]")
         .forEach((b) => {
@@ -2480,42 +2337,16 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
           b.setAttribute("aria-pressed", String(active));
         });
     }
-    let cityCardTransition: Animation | undefined;
-    let outgoingCityCard: HTMLElement | undefined;
-    function clearCityCardTransition() {
-      cityCardTransition?.cancel();
-      cityCardTransition = undefined;
-      outgoingCityCard?.remove();
-      outgoingCityCard = undefined;
-    }
-    function hideCityUi() {
-      clearCityCardTransition();
-      card.hidden = true;
-      root.querySelectorAll("[data-city]").forEach(b => {
-        b.classList.remove("active"); b.setAttribute("aria-pressed", "false");
-      });
-    }
-    function closeCityCard(restoreFocus: boolean) {
-      card.hidden = true;
-      if (restoreFocus) {
-        root.querySelector<HTMLElement>("[data-city].active")?.focus({ preventScroll: true });
-      }
-    }
-    document.addEventListener("click", event => {
-      if (!coarse || card.hidden || event.composedPath().includes(card)) return;
-      const cityButton = event.target instanceof Element
-        ? event.target.closest<HTMLButtonElement>(".city-row [data-city]")
-        : null;
-      if (cityButton && root.contains(cityButton) && cityButton.dataset.country === selectedCode) return;
-      closeCityCard(card.contains(document.activeElement));
-    }, { capture: true });
-
-    function showCountry(code, atlasDuration = 1650) {
+    let beforeAtlas: {lat:number;lng:number;altitude:number}|undefined;
+    function showCountry(code, atlasDuration = coarse ? 1320 : 1450) {
       const c = countries.find((x) => x.code === code);
       if (!c) return;
       // When WebGL is already missing consecutive frames, use the last rendered
       // overview as the transition layer. Keep the live orbit on faster devices.
-      if (code === "CN" && hasAtlas() && !reduceMotion && (coarse || lateFrames >= 2) &&
+      if(code==="CN" && hasAtlas()){
+        if(!selectedCode && !advanceFlight && !framing)beforeAtlas={...world.pointOfView()};
+      }else beforeAtlas=undefined;
+      if (code === "CN" && hasAtlas() && !reduceMotion && (lateFrames >= 2 || frameSeconds > .029) &&
           !selectedCode && !framing && !advanceFlight) {
         setCountryDrawer(false);
         finishIntro();
@@ -2536,10 +2367,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       }
       wakeOverview();
       selectedCode = code;
-      for (const city of c.cities) {
-        if (city.image && !touchScene()) void prepareCardPhoto(sceneSource(city)).catch(() => {});
-      }
-      hideCityUi();
       syncChips();
       applyPolygonStyle();
       stopRotation();
@@ -2555,142 +2382,21 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       root.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     }
 
-    let imageRequest = 0;
-    const cardPhotoRequests = new Map<string, Promise<string>>();
     function cardPhotoUrl(source: string) {
       return source.replace("/images/places/", "/images/places/_cards/").replace(/\.[^./]+$/, ".webp");
     }
-    function prepareCardPhoto(src: string) {
-      const pending = cardPhotoRequests.get(src);
-      if (pending) return pending;
-      const photo = new Image();
-      photo.src = src;
-      const ready = photo.decode().then(() => src).catch(error => {
-        cardPhotoRequests.delete(src);
-        throw error;
-      });
-      cardPhotoRequests.set(src, ready);
-      return ready;
-    }
-    function showCardImage(image) {
-      const request = ++imageRequest;
-      cardImage.hidden = true;
-      cardImage.removeAttribute("src");
-      cardImage.removeAttribute("data-preview");
-      cardImage.removeAttribute("data-photo-ready");
-      cardMedia.hidden = !image;
-      if (!image) return;
-      cardImage.alt = image.alt;
-      cardImage.style.objectPosition = image.position;
-      cardImage.style.setProperty("--card-image-fit", image.fit ?? "cover");
-      const src = cardPhotoUrl(image.src);
-      const filename = decodeURIComponent(src.slice(src.lastIndexOf("/") + 1));
-      const preview = cityCardPreviews[filename];
-      if (preview) {
-        cardImage.setAttribute("data-preview", "");
-        cardImage.src = preview;
-        cardImage.hidden = false;
-      }
-      prepareCardPhoto(src)
-        .catch(() => request === imageRequest ? prepareCardPhoto(image.src) : undefined)
-        .then(readySrc => {
-          if (!readySrc || request !== imageRequest) return;
-          cardImage.src = readySrc;
-          cardImage.removeAttribute("data-preview");
-          cardImage.setAttribute("data-photo-ready", "");
-          cardImage.hidden = false;
-        })
-        .catch(() => {
-          if (request === imageRequest && !preview) cardMedia.hidden = true;
-        });
-    }
-
-    function showCity(code, id) {
-      const c = countries.find((x) => x.code === code);
-      const city = c?.cities.find((x) => x.id === id);
-      if (!city) return;
-      wakeOverview();
-      const keepCountryView = coarse && selectedCode === code;
-      const switchingCard = keepCountryView && !card.hidden;
-      const previousButton = root.querySelector<HTMLButtonElement>("[data-city].active");
-      const changingCity = selectedCode === code && !card.hidden && previousButton?.dataset.city !== id;
-      clearCityCardTransition();
-      if (changingCity && !reduceMotion) {
-        const dock = card.parentElement;
-        const bounds = card.getBoundingClientRect();
-        const snapshot = card.cloneNode(true) as HTMLElement;
-        snapshot.removeAttribute("data-card");
-        snapshot.removeAttribute("aria-labelledby");
-        snapshot.setAttribute("aria-hidden", "true");
-        snapshot.inert = true;
-        snapshot.querySelectorAll("[id]").forEach(element => element.removeAttribute("id"));
-        Object.assign(snapshot.style, {
-          position: "absolute",
-          left: "0",
-          bottom: `${dock.getBoundingClientRect().bottom - bounds.bottom}px`,
-          width: `${bounds.width}px`,
-          height: `${bounds.height}px`,
-          boxSizing: "border-box",
-          pointerEvents: "none",
-          animation: "none",
-          zIndex: "1",
-        });
-        dock.append(snapshot);
-        snapshot.scrollTop = card.scrollTop;
-        snapshot.querySelector(".card-body").scrollTop = card.querySelector(".card-body").scrollTop;
-        outgoingCityCard = snapshot;
-      }
-      selectedCode = code;
-      syncChips();
-      applyPolygonStyle();
-      stopRotation();
-      root.querySelectorAll("[data-city]").forEach(b => {
-        const active = b.dataset.country === code && b.dataset.city === id;
-        b.classList.toggle("active", active); b.setAttribute("aria-pressed", String(active));
-      });
-      cardTitle.textContent = city.title;
-      cardMeta.textContent = [c.name, city.date].filter(Boolean).join(" · ");
-      cardSummary.textContent = city.summary;
-      cardLink.setAttribute("href", city.href);
-      showCardImage(city.image);
-      card.hidden = false;
-      card.scrollTop = 0;
-      card.querySelector(".card-body").scrollTop = 0;
-      card.focus({ preventScroll: true });
-      if (outgoingCityCard) {
-        outgoingCityCard.animate([
-          { opacity: 1 },
-          { opacity: 1, offset: .72 },
-          { opacity: 0 },
-        ], { duration: 360, fill: "forwards" });
-        const animation = card.animate([
-          { zIndex: 2, opacity: .65, transform: "translateX(64px)" },
-          { zIndex: 2, opacity: 1, transform: "translateX(0)" },
-        ], { duration: 360, easing: "cubic-bezier(.25,.65,.3,1)" });
-        cityCardTransition = animation;
-        animation.onfinish = () => {
-          if (cityCardTransition === animation) clearCityCardTransition();
-        };
-      }
-      if (!keepCountryView && !changingCity) {
-        prepareCountry(c);
-        flyTo(viewFor(c));
-      }
-      if (!switchingCard && !changingCity) root.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-    }
-
-    function showOverview(fromAtlas = false, atlasDuration = 1050) {
+    function showOverview(fromAtlas = false, atlasDuration = 1260) {
       if(!fromAtlas)root.dispatchEvent(new Event("atlas-cancel"));
       selectedCode = null;
       priorityTiles = [];
       priorities.update(world.camera(), [], true);
-      hideCityUi();
       syncChips();
       applyPolygonStyle();
       if (fromAtlas && !reduceMotion) {
         const {lat,lng} = world.pointOfView();
-        flyTo({lat,lng,altitude:overviewAltitude()}, atlasDuration);
+        flyTo(beforeAtlas ?? {lat,lng,altitude:overviewAltitude()}, atlasDuration);
       } else flyTo({ altitude: overviewAltitude() });
+      if(!fromAtlas)beforeAtlas=undefined;
       clearTimeout(resumeTimer);
       if (!reduceMotion)
         resumeTimer = setTimeout(
@@ -2721,30 +2427,15 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
 
     root.addEventListener("click", (e) => {
       const countryBtn = e.target.closest("[data-country-btn]");
-      const cityBtn = e.target.closest("[data-city]");
       const resetBtn = e.target.closest("[data-reset]");
       if (countryBtn) showCountry(countryBtn.dataset.countryBtn);
-      else if (cityBtn) {
-        if (!coarse && !reduceMotion) {
-          cityBtn.getAnimations().forEach(animation => {
-            if (animation.id === "city-click") animation.cancel();
-          });
-          const feedback = cityBtn.animate([
-            { transform: "translateY(1px) scale(.95)", backgroundColor: "#40566c" },
-            { transform: "none" },
-          ], { duration: 180, easing: "ease-out" });
-          feedback.id = "city-click";
-        }
-        showCity(cityBtn.dataset.country, cityBtn.dataset.city);
-      }
       else if (resetBtn) showOverview();
     });
     root.addEventListener("atlas-open", e => showCountry("CN",(e as CustomEvent).detail?.duration));
     root.addEventListener("atlas-reset", e => { if (selectedCode) showOverview(true,(e as CustomEvent).detail?.duration); });
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !selectedCode || e.defaultPrevented || root.inert) return;
-      if (coarse && !card.hidden) closeCityCard(true);
-      else showOverview();
+      showOverview();
     });
 
     // 开场：从远处缓缓推近
@@ -2843,6 +2534,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (entered) return;
       useGlobeSpherePicking(globeScene, material, world.getGlobeRadius());
       entered = true;
+      if(globeInView)world.resumeAnimation();
       tileSourceReady = true;
       controls.enabled = true;
       controls.autoRotate = false;
@@ -2883,6 +2575,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         const overviewPlan = overviewTilePlan(overviewLevel);
         const plans = [...overviewPlan];
         for (const country of countries) {
+          if(country.code==="CN" && hasAtlas())continue;
           if (!await waitForPreloadIdle(backgroundAbort.signal, pauseBackground)) return;
           plans.push(...countryTilePlan(viewFor(country), world.camera(), coarse));
           await new Promise(resolve => setTimeout(resolve, 0));

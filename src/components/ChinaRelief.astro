@@ -152,6 +152,8 @@
   .leader path { fill:none;stroke:#f2dfbc;stroke-opacity:.78;stroke-width:1; }
   .leader circle { fill:#fff2ce;stroke:#69593f; }
   @media (prefers-reduced-motion:no-preference) {
+    .plate canvas {transition:opacity .28s ease-out}
+    .engraving {transition:opacity .24s ease-out}
     nav :global(button) { transition:color .18s; }
     .points :global(circle) { transition:fill .3s,stroke .3s,stroke-width .3s,opacity .42s ease var(--lag,0ms); }
     .atlas:not(.lit-up) .points :global(circle) { opacity:0;transition-delay:0s; }

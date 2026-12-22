@@ -319,17 +319,32 @@ export async function mountAtlas(screen: MediaQueryList) {
   }
   for(const code of atlas.lit)nav.append(nodes.get(code)!.button);
   panel.querySelectorAll(".limits").forEach(path=>path.setAttribute("d",atlas.lines));
-  layout.addEventListener("pointerleave",()=>{if(!mobile.matches)select(pinned)});
+  layout.addEventListener("pointerleave",()=>{if(!mobile.matches && !panel.inert)select(pinned)});
   const sizes=new ResizeObserver(measureAnchors);
   sizes.observe(layout);sizes.observe(plate);
 
   const header=document.querySelector<HTMLElement>("header.site-header")!;
   const canvas=globe.querySelector<HTMLElement>("[data-globe-canvas]")!;
+  const worldUI=globe.querySelectorAll<HTMLElement>(".overlay,.country-drawer,.map-actions,.dock");
+  const atlasUI=panel.querySelectorAll<HTMLElement>(".terrain header,.back,aside");
+  const leader=panel.querySelector<SVGSVGElement>(".leader")!;
+  let aimX=0,aimY=0;
+  function alignCamera(){
+    // The relief is left of centre on desktop and above centre on a phone.
+    // Use the projection's centre in the stage's local coordinate system.
+    const map=svg.getBoundingClientRect(),box=layout.getBoundingClientRect();
+    if(!box.width || !box.height)return;
+    const x=(map.left+map.width/2-box.left)/box.width;
+    const y=(map.top+map.height/2-box.top)/box.height;
+    layout.style.transformOrigin=`${100*x}% ${100*y}%`;
+    aimX=(x-.5)*100*layout.offsetWidth/globe.offsetWidth;
+    aimY=(y-.5)*100*layout.offsetHeight/globe.offsetHeight;
+  }
   const clamp=(v:number)=>Math.min(1,Math.max(0,v));
   const ease=(v:number)=>v*v*(3-2*v);
   let frame=0, settleTimer=0, lightTimer=0, covered=false;
   let focusPoint:{dx:number;dy:number}|undefined;
-  let transition:{tracks:Animation[];to:number;duration:number;delay:number;position:(t:number)=>number}|undefined;
+  let transition:{tracks:Animation[];to:number;duration:number;position:(t:number)=>number}|undefined;
   function cover(value:boolean){
     if(value===covered)return;
     covered=value;
@@ -338,13 +353,23 @@ export async function mountAtlas(screen: MediaQueryList) {
   }
   function pose(p:number){
     const k=motion.matches?p:Number(p>=.5);
-    const reveal=ease(clamp((k-.22)/.71));
+    const span=(a:number,b:number)=>ease(clamp((k-a)/(b-a)));
+    const reveal=span(.28,.84);
+    const push=span(0,.92);
+    const scale=1+(focusPoint ? .72 : .34)*push;
+    const limit=(scale-1)*50;
+    const offset=(centre:number,shift:number)=>Math.max(-limit,Math.min(limit,
+      (centre+shift*scale)*push));
+    const x=offset(aimX,focusPoint?.dx??0),y=offset(aimY,focusPoint?.dy??0);
     return {
-      globe:1-ease(clamp(k/.76)),
-      entry:1-clamp(p*5),
+      globe:1-span(.54,.9),
+      entry:1-span(0,.2),
+      details:span(.59,.975),
+      raised:span(.52,.92),
+      leader:span(.78,.985),
       reveal,
-      lift:`translate3d(0,${(1-reveal)*32}px,0)`,
-      zoom:`translate3d(${(focusPoint?.dx??0)*k}%,${(focusPoint?.dy??0)*k}%,0) scale(${1+.38*k})`
+      lift:`scale(${.86+.14*span(.12,1)})`,
+      zoom:`translate3d(${x}%,${y}%,0) scale(${scale})`
     };
   }
   function paint(){
@@ -358,8 +383,10 @@ export async function mountAtlas(screen: MediaQueryList) {
     globe.style.opacity=on?String(view.globe):"";
     entry.style.opacity=String(view.entry);
     panel.style.opacity=String(view.reveal);
-    layout.style.transform=view.reveal===1?"":view.lift;
-    canvas.style.transform=focusPoint?view.zoom:"";
+    layout.style.transform=p===1?"":view.lift;
+    canvas.style.transform=p>0 && p<1?view.zoom:"";
+    worldUI.forEach(el=>el.style.opacity=p===0?"":String(view.entry));
+    atlasUI.forEach(el=>el.style.opacity=p===1?"":String(view.details));
     entry.inert=p>.15;
     globe.inert=p>=.5;
     panel.inert=p<.5;
@@ -387,8 +414,8 @@ export async function mountAtlas(screen: MediaQueryList) {
   }
   function progress(){
     if(!transition)return 0;
-    const {tracks,duration,delay}=transition;
-    return clamp((Number(tracks[0].currentTime)-delay)/duration);
+    const {tracks,duration}=transition;
+    return clamp(Number(tracks[0].currentTime)/duration);
   }
   function cancel(){
     clearTimeout(settleTimer);
@@ -414,8 +441,8 @@ export async function mountAtlas(screen: MediaQueryList) {
     const speed=previous?(from-previous.position(Math.max(0,t-.01)))/(.01*previous.duration):0;
     const to=toAtlas?height+Math.max(0,height+header.offsetHeight-innerHeight):0;
     const distance=clamp(Math.abs(to-from)/height);
-    const duration=settling?420:previous?turnaround(distance):toAtlas?1250:1050;
-    const delay=toAtlas && !settling && !focusPoint && !previous?560:0;
+    const duration=settling?420:previous?turnaround(distance):toAtlas?
+      (focusPoint?1380:mobile.matches?1510:1660):focusPoint?1140:1330;
     // Carry a little momentum through a reversal without scrolling the sticky
     // stage or flashing either endpoint for a single frame.
     const position=(k:number)=>from+(to-from)*ease(k)+speed*duration*k*(1-k)**8;
@@ -424,6 +451,7 @@ export async function mountAtlas(screen: MediaQueryList) {
       if(!settling)(toAtlas?back:entry).focus({preventScroll:true});
     };
     if(!motion.matches || distance<.001)return finish();
+    if(!previous)alignCamera();
     if(toAtlas)warmPieces();
     cover(!!focusPoint || (settling && toAtlas));
     globe.inert=panel.inert=entry.inert=true;
@@ -431,18 +459,29 @@ export async function mountAtlas(screen: MediaQueryList) {
     tilt.show(false);
     // The stage stays sticky. Commit the scroll position only once, after compositing.
     const samples=Array.from({length:61},(_,i)=>pose(clamp(position(i/60)/height)));
-    const timing={duration,delay,fill:"both" as const};
+    const timing={duration,fill:"both" as const};
     const tracks=[
       globe.animate(samples.map(v=>({opacity:v.globe})),timing),
       entry.animate(samples.map(v=>({opacity:v.entry})),timing),
       panel.animate(samples.map(v=>({opacity:v.reveal})),timing),
       layout.animate(samples.map(v=>({transform:v.lift})),timing)
     ];
-    if(focusPoint)tracks.push(canvas.animate(samples.map(v=>({transform:v.zoom})),timing));
-    transition={tracks,to,duration,delay,position};
+    tracks.push(canvas.animate(samples.map(v=>({transform:v.zoom})),timing));
+    tracks.push(leader.animate(samples.map(v=>({opacity:v.leader})),timing));
+    // Offset the selected tile's normal lift until the relief settles. The
+    // independent translate channel leaves its pointer-driven transform intact.
+    const tile=nodes.get(current);
+    if(tile && !settling){
+      const lift=samples.map(v=>({translate:`0 ${10*(1-v.raised)}px`}));
+      tracks.push(tile.face.animate(lift,timing),tile.dot.animate(lift,timing),
+        tile.warm.animate(samples.map(v=>({opacity:v.raised})),timing));
+    }
+    worldUI.forEach(el=>tracks.push(el.animate(samples.map(v=>({opacity:v.entry})),timing)));
+    atlasUI.forEach(el=>tracks.push(el.animate(samples.map(v=>({opacity:v.details})),timing)));
+    transition={tracks,to,duration,position};
     previous?.tracks.forEach(track=>track.cancel());
     const crossing=samples.findIndex(v=>(v.reveal>=.33)===toAtlas);
-    lightTimer=window.setTimeout(()=>panel.classList.toggle("lit-up",toAtlas),delay+duration*crossing/60);
+    lightTimer=window.setTimeout(()=>panel.classList.toggle("lit-up",toAtlas),duration*crossing/60);
     tracks[0].onfinish=()=>{if(transition?.tracks===tracks)finish()};
   }
   function leave(){

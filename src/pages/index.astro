@@ -3,7 +3,6 @@ import Base from "../layouts/Base.astro";
 import HomeGlobe from "../components/HomeGlobe.astro";
 import ChinaRelief from "../components/ChinaRelief.astro";
 import HomeLoading from "../components/HomeLoading.astro";
-import { packs } from "../data/postcard-packs.mjs";
 ---
 
 <Base
@@ -12,8 +11,10 @@ import { packs } from "../data/postcard-packs.mjs";
   flush
 >
   <link slot="head" rel="preload" as="image" href="/textures/earth-day-4k.webp" media="(pointer: coarse)" crossorigin="anonymous" fetchpriority="high" />
+  <link slot="head" rel="preload" as="fetch" href="/data/home-countries.json" crossorigin="anonymous" />
+  <link slot="head" rel="preload" as="fetch" href="/data/china-provinces.geo.json" crossorigin="anonymous" />
   <HomeLoading />
-  <div data-home-content data-postcard-assets={JSON.stringify(packs.map(pack => pack.manifest.url))}>
+  <div data-home-content>
   <div class="journey">
     <div class="stage">
       <HomeGlobe />
@@ -46,32 +47,3 @@ import { packs } from "../data/postcard-packs.mjs";
     .journey[data-atlas] :global(.hero) { height:var(--frame-height);min-height:0; }
   }
 </style>
-
-<script>
-  const home = document.querySelector<HTMLElement>("[data-home-content]")!;
-  const loader = document.querySelector<HTMLElement>("[data-home-loading]")!;
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  async function warmPostcards() {
-    const urls: string[] = JSON.parse(home.dataset.postcardAssets!);
-    async function download() {
-      while (urls.length) {
-        const url = urls.shift()!;
-        try {
-          const response = await fetch(url, { priority: "low", cache: "force-cache" });
-          if (response.ok) await response.arrayBuffer();
-        } catch {
-          // The album fetches any uncached packs when opened.
-        }
-      }
-    }
-    await Promise.all([download(), download()]);
-  }
-  const observer = new MutationObserver(startWhenReady);
-  function startWhenReady() {
-    if (!loader.hidden) return;
-    observer.disconnect();
-    if (!connection?.saveData) void warmPostcards();
-  }
-  observer.observe(loader, { attributes: true, attributeFilter: ["hidden"] });
-  startWhenReady();
-</script>

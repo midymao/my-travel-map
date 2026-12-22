@@ -46,6 +46,13 @@ export function createPiece(canvas:HTMLCanvasElement) {
     frame=0;
     if(!visible || document.hidden || !active)return;
     const spin=motion.matches && pointer===-1;
+    // The idle drift is slow. Reserve full refresh rate for direct interaction.
+    if(spin && !outgoing.visible && now>hold && now-last<30 &&
+      Math.abs(targetX-rx)+Math.abs(targetY-ry)<.001 &&
+      canvas.parentElement!.dataset.ready===active){
+      request();
+      return;
+    }
     const moving=mobile.matches && motion.matches;
     const dt=Math.min(50,now-last);
     const blend=1-Math.exp(-dt/95);
@@ -73,7 +80,7 @@ export function createPiece(canvas:HTMLCanvasElement) {
       plate.style.setProperty("--shadow-scale",String(1-lift*.07-.25*Math.sin(Math.PI*k)));
     }
     if(spin && now>hold){
-      if(last>hold)slow=Math.max(0,Math.min(4,slow+(now-last>32?1:-1)));
+      if(last>hold)slow=Math.max(0,Math.min(4,slow+(now-last>48?1:-1)));
       mesh.rotation.y+=Math.min(80,now-last)*.00016;
     }
     last=now;
