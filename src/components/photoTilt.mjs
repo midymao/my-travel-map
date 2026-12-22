@@ -10,7 +10,8 @@ export function gravity({ beta, gamma }) {
 export function tiltAngles([x,y,z], [x0,y0,z0], angle) {
   const dx = x - x0, dy = y*z0 - z*y0;
   const c = Math.cos(angle * rad), s = Math.sin(angle * rad);
-  const limit = v => Math.sign(v) * 6 * Math.tanh(Math.max(0, Math.abs(v)-.012)*3.5);
+  // Amplify small wrist movements while retaining the neutral jitter threshold.
+  const limit = v => Math.sign(v) * 12 * Math.tanh(Math.max(0, Math.abs(v)-.012)*4.6);
   return [limit(dy*c - dx*s), limit(dx*c + dy*s)];
 }
 
@@ -34,8 +35,8 @@ export function setupPhotoTilt(control, photo) {
       const [pitch,yaw] = tiltAngles(latest, origin, angle());
       photo.style.setProperty("--tilt-x", -pitch + "deg");
       photo.style.setProperty("--tilt-y", yaw + "deg");
-      photo.style.setProperty("--gleam-x", -yaw*5 + "%");
-      photo.style.setProperty("--gleam-y", -pitch*5 + "%");
+      photo.style.setProperty("--gleam-x", -yaw*3.5 + "%");
+      photo.style.setProperty("--gleam-y", -pitch*3.5 + "%");
       photo.toggleAttribute("data-tilting", true);
     });
   }

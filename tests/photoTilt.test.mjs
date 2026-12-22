@@ -9,11 +9,19 @@ test("ignore missing sensor values and calibrate at the current angle", () => {
   assert.ok(tiltAngles(gravity({beta:60.2,gamma:10}),base,0).every(v => v === 0));
 });
 
-test("tilt follows screen rotation and stays within six degrees", () => {
+test("small movements at a handheld angle visibly tilt the print", () => {
+  const base = gravity({beta:60,gamma:0});
+  const [pitch] = tiltAngles(gravity({beta:65,gamma:0}),base,0);
+  const [,yaw] = tiltAngles(gravity({beta:60,gamma:10}),base,0);
+  assert.ok(pitch > 3.5 && pitch < 5);
+  assert.ok(yaw > 3.5 && yaw < 5);
+});
+
+test("tilt follows screen rotation and stays within twelve degrees", () => {
   const base = gravity({beta:0,gamma:0});
   const right = gravity({beta:0,gamma:45});
   const [,yaw] = tiltAngles(right,base,0);
-  assert.ok(yaw > 0 && yaw <= 6);
+  assert.ok(yaw > 11 && yaw <= 12);
   assert.equal(tiltAngles(right,base,90)[0], -yaw);
   assert.equal(tiltAngles(right,base,270)[0], yaw);
 });
