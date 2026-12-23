@@ -4,6 +4,7 @@ import {
 } from "three";
 
 import type {MeshBuffers,TerrainBuffers} from "./province.worker";
+import {orientalPearl} from "./orientalPearl";
 
 export function createPiece(canvas:HTMLCanvasElement) {
   const renderer=new WebGLRenderer({canvas,alpha:true,antialias:true});
@@ -16,13 +17,16 @@ export function createPiece(canvas:HTMLCanvasElement) {
   const motion=matchMedia('(prefers-reduced-motion:no-preference)');
   const mobile=matchMedia('(max-width:959px),(pointer:coarse)');
   const outgoing=mesh.clone();
+  let tower:ReturnType<typeof orientalPearl>|undefined;
   outgoing.visible=false;
   scene.add(outgoing);
   const plate=canvas.parentElement!;
   let targetX=0,targetY=0,rx=0,ry=0,phase=0,started=0,direction=1,oldAngle=0;
   const cache=new Map<string,BufferGeometry>();
+  const previews=new Map<string,BufferGeometry>();
   function cached(key:string,buffers:MeshBuffers){
-    let geo=cache.get(key);
+    const pool=key.endsWith("-preview")?previews:cache;
+    let geo=pool.get(key);
     if(!geo){
       geo=new BufferGeometry();
       geo.setAttribute("position",new BufferAttribute(buffers.position,3));
@@ -30,8 +34,8 @@ export function createPiece(canvas:HTMLCanvasElement) {
       geo.setAttribute("color",new BufferAttribute(buffers.color,3,true));
       geo.setIndex(new BufferAttribute(buffers.index,1));
     }
-    cache.delete(key);
-    cache.set(key,geo);
+    pool.delete(key);
+    pool.set(key,geo);
     if(cache.size>8){
       const oldest=cache.keys().next().value!;
       cache.get(oldest)!.dispose();
@@ -42,8 +46,15 @@ export function createPiece(canvas:HTMLCanvasElement) {
   let active="",resume=0;
   let lastSwitch=0,refine=0,slow=0;
   let visible=false,frame=0,last=0,pointer=-1,x=0,y=0,pitch=.77,hold=0;
+  let pending: {code:string;buffers:TerrainBuffers;step:number}|undefined;
+  let yaw=0;
   function draw(now:number){
     frame=0;
+    if(pending && visible && !document.hidden){
+      const {code,buffers,step}=pending;
+      pending=undefined;
+      if(code!==active)swap(code,buffers,step);
+    }
     if(!visible || document.hidden || !active)return;
     const spin=motion.matches && pointer===-1;
     // The idle drift is slow. Reserve full refresh rate for direct interaction.
@@ -55,7 +66,7 @@ export function createPiece(canvas:HTMLCanvasElement) {
     }
     const moving=mobile.matches && motion.matches;
     const dt=Math.min(50,now-last);
-    const blend=1-Math.exp(-dt/95);
+    const blend=1-Math.exp(-dt/72);
     rx=moving?rx+(targetX-rx)*blend:0;
     ry=moving?ry+(targetY-ry)*blend:0;
     if(moving && spin)phase+=dt*.00115;
@@ -65,14 +76,19 @@ export function createPiece(canvas:HTMLCanvasElement) {
     const offset=1.35*camera.right*direction;
     mesh.position.set(offset*(1-k),lift*.019,0);
     mesh.scale.setScalar(.79+.21*k);
-    mesh.rotation.z=ry*.72;
-    mesh.rotation.x=rx*.45;
+    mesh.rotation.y+=ry-yaw;
+    yaw=ry;
+    mesh.rotation.z=ry*.35;
+    mesh.rotation.x=0;
     if(t<1){
       outgoing.position.x=-offset*k;
       outgoing.scale.setScalar(1-.21*k);
       outgoing.rotation.y=oldAngle-direction*k*.43;
-      mesh.rotation.y=-.21+direction*(1-k)*.55;
-    }else outgoing.visible=false;
+      mesh.rotation.y=-.21+direction*(1-k)*.55+yaw;
+    }else {
+      outgoing.visible=false;
+      if(tower?.parent===outgoing)outgoing.remove(tower);
+    }
     sun.position.set(-3+ry*6,2+rx*3,-2);
     if(mobile.matches){
       plate.style.setProperty("--shadow-x",(-ry*52)+"px");
@@ -84,7 +100,7 @@ export function createPiece(canvas:HTMLCanvasElement) {
       mesh.rotation.y+=Math.min(80,now-last)*.00016;
     }
     last=now;
-    const elevation=Math.min(1.52,Math.max(.18,pitch+rx*.7));
+    const elevation=Math.min(1.52,Math.max(.18,pitch+rx));
     camera.position.set(0,3*Math.sin(elevation),3*Math.cos(elevation));
     camera.lookAt(0,0,0);
     renderer.render(scene,camera);
@@ -116,7 +132,7 @@ export function createPiece(canvas:HTMLCanvasElement) {
   document.addEventListener('visibilitychange',request);
   motion.addEventListener('change',request);
   canvas.onpointerdown=e=>{
-    if(e.button!==0)return;
+    if(e.button!==0 || e.pointerType==="touch" || mobile.matches)return;
     if(outgoing.visible){outgoing.visible=false;request()}
     pointer=e.pointerId;x=e.clientX;y=e.clientY;canvas.setPointerCapture(pointer);
   };
@@ -133,6 +149,7 @@ export function createPiece(canvas:HTMLCanvasElement) {
   };
   canvas.onlostpointercapture=()=>{pointer=-1;request()};
   canvas.onkeydown=e=>{
+    if(mobile.matches)return;
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
     e.preventDefault();e.stopPropagation();
     rotate(e.key==='ArrowLeft'?-.18:e.key==='ArrowRight'?.18:0,e.key==='ArrowUp'?.1:e.key==='ArrowDown'?-.1:0);
@@ -156,11 +173,18 @@ export function createPiece(canvas:HTMLCanvasElement) {
       } else request();
     },
     set(code:string,buffers:TerrainBuffers,step:number){
-      if(active===code)return;
+      if(active===code && !pending)return;
+      pending={code,buffers,step};
+      request();
+    }
+  };
+  function swap(code:string,buffers:TerrainBuffers,step:number){
       clearTimeout(refine);
       const now=performance.now();
       if(active && visible && mobile.matches && motion.matches){
         if(!outgoing.visible || now-started>255){
+          if(tower?.parent===outgoing)outgoing.remove(tower);
+          if(tower?.parent===mesh)outgoing.add(tower);
           outgoing.geometry=mesh.geometry;
           oldAngle=mesh.rotation.y;
           outgoing.rotation.copy(mesh.rotation);
@@ -169,19 +193,23 @@ export function createPiece(canvas:HTMLCanvasElement) {
         started=now;
         direction=step;
       }
-      if(slow>=2 && now-lastSwitch<180 && !cache.has(code)){
+      if(code==="310000"){
+        tower??=orientalPearl();
+        mesh.add(tower);
+      }else if(tower?.parent===mesh)mesh.remove(tower);
+      const sweeping=!mobile.matches && now-lastSwitch<245;
+      if(sweeping || (slow>=2 && (!mobile.matches || now-lastSwitch<180) && !cache.has(code))){
         mesh.geometry=cached(code+"-preview",buffers.preview);
         refine=window.setTimeout(()=>{
           mesh.geometry=cached(code,buffers.full);
           request();
-        },160);
+        },sweeping?125:160);
       }else mesh.geometry=cached(code,buffers.full);
       lastSwitch=now;
       active=code;
       // On slow renderers leave headroom for the map lift before auto-rotation.
       hold=now+(slow>=2?600:210);
-      mesh.rotation.y=-.21;pitch=.77;
-      request();
-    }
-  };
+      mesh.rotation.y=-.21+yaw;
+      pitch=code==="310000" ? .64 : .77;
+  }
 }

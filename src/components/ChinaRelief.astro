@@ -163,6 +163,7 @@
     .leader circle { transition:opacity .2s .5s; }
   }
   @media (max-width:959px),(pointer:coarse) {
+    .plate canvas {touch-action:pan-y pinch-zoom;cursor:default;pointer-events:none}
     .motion-toggle {position:absolute;right:2%;top:3%;z-index:3}
     .motion-toggle button {width:44px;height:44px;border:1px solid #eee3ce30;border-radius:50%;background:#171b2366;color:#dbd6c9;display:grid;place-items:center}
     .motion-toggle button[aria-pressed=true] {background:#ede5d6;color:#12171c}

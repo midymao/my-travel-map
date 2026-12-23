@@ -64,6 +64,8 @@ export async function mountAtlas(screen: MediaQueryList) {
   }
   function adapt(){
     title.disabled=!mobile.matches;
+    pieceCanvas.tabIndex=mobile.matches?-1:0;
+    pieceCanvas.setAttribute("aria-label",mobile.matches?"省份立体地形，可开启体感转动":"省份立体地形，拖动鼠标或使用方向键旋转");
     directory(false);
     measureAnchors();
   }
@@ -508,7 +510,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     const el=e.target as Element;
     if(!mobile.matches || e.touches.length!==1 || aside.classList.contains("directory") ||
       (globe.contains(el) && (globe.hasAttribute("data-map-interactive") || globe.hasAttribute("data-country-scene"))) ||
-      el.closest(".country-drawer,.plate,.map-control-row,.dock,dialog"))return;
+      el.closest(".country-drawer,.map-control-row,.dock,dialog"))return;
     const touch=e.touches[0];
     swipe={x:touch.clientX,y:touch.clientY,time:performance.now(),horizontal:!!el.closest(".switch")};
   },{passive:true});
