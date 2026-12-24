@@ -32,6 +32,14 @@ export async function mountAtlas(screen: MediaQueryList) {
     });
     observer.observe(globe,{attributes:true,attributeFilter:["data-home-ready"]});
   });
+  const mobile=matchMedia("(max-width:959px),(pointer:coarse)");
+  const snapshot=panel.querySelector<SVGImageElement>(".snapshot")!;
+  const variant=mobile.matches ? "mobile" : "desktop";
+  snapshot.setAttribute("href",`/data/atlas-snapshot-${variant}.webp`);
+  const decoded=snapshot.decode?.().then(()=>true,()=>false) ?? Promise.resolve(false);
+  const still=new Image();
+  still.alt="";
+  still.src="/data/atlas-snapshot-410000.webp";
   let atlas:Atlas;
   try {
     const res=await fetch("/data/china-relief.json",{priority:"low"});
@@ -43,7 +51,6 @@ export async function mountAtlas(screen: MediaQueryList) {
     return;
   }
   const svg=panel.querySelector<SVGSVGElement>(".relief")!;
-  panel.querySelector(".context")!.setAttribute("href","/data/atlas-context.svg");
   const flat=panel.querySelector(".flat")!;
   const faces=svg.querySelector(".faces")!;
   const dots=svg.querySelector(".points")!;
@@ -52,7 +59,19 @@ export async function mountAtlas(screen: MediaQueryList) {
   const defs=panel.querySelector("#districts")!;
   const layout=panel.querySelector<HTMLElement>(".layout")!;
   const nav=panel.querySelector("nav")!;
-  const mobile=matchMedia("(max-width:959px),(pointer:coarse)");
+  // Both renderers use the same viewBox, including the bleed around the map.
+  // Choose a base once, before exposing the entry, never halfway through a flight.
+  let snapshotTimeout=0;
+  const baked=await Promise.race([
+    decoded,
+    new Promise<boolean>(resolve=>{snapshotTimeout=window.setTimeout(()=>resolve(false),1800)})
+  ]);
+  clearTimeout(snapshotTimeout);
+  if(baked)panel.classList.add("has-snapshot");
+  else {
+    snapshot.removeAttribute("href");
+    panel.querySelector(".context")!.setAttribute("href","/data/atlas-context.svg");
+  }
   const aside=panel.querySelector("aside")!;
   const title=panel.querySelector<HTMLButtonElement>(".name")!;
   const bar=panel.querySelector<HTMLElement>(".progress")!;
@@ -233,6 +252,7 @@ export async function mountAtlas(screen: MediaQueryList) {
         tile.rise=goal;
         tile.velocity=0;
         moving.delete(tile);
+        if(!goal)tile.face.classList.remove("raised");
       }
       const transform=`translateY(${-10*tile.rise}px)`;
       tile.face.style.transform=tile.dot.style.transform=transform;
@@ -255,6 +275,10 @@ export async function mountAtlas(screen: MediaQueryList) {
   }
   function select(code:string) {
     if(code===current)return;
+    if(code!=="410000"){
+      still.remove();
+      plate.removeAttribute("data-still");
+    }
     const previous=nodes.get(current);
     const delta=atlas.lit.indexOf(code)-atlas.lit.indexOf(current);
     direction=Math.sign(delta)*(Math.abs(delta)>atlas.lit.length/2?-1:1);
@@ -266,7 +290,10 @@ export async function mountAtlas(screen: MediaQueryList) {
     current=code;
     bar.style.setProperty("--step",900*atlas.lit.indexOf(code)/(atlas.lit.length-1)+"%");
     faces.append(face);
-    face.classList.add("selected"); dot.classList.add("selected");
+    face.classList.add("selected","raised"); dot.classList.add("selected");
+    for(const image of face.querySelectorAll("image:not([href])")){
+      image.setAttribute("href","/data/relief/"+code+".webp");
+    }
     button.setAttribute("aria-pressed","true");
     const [cn,en]=pins[code];
     panel.querySelector(".name strong")!.textContent=en;
@@ -290,6 +317,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     el.addEventListener("click",()=>{pinned=code;select(code);directory(false)});
   }
   for (const region of atlas.regions){
+    if(baked && !atlas.lit.includes(region.code))continue;
     const path=document.createElementNS(namespace,"path");
     path.id="land-"+region.code;
     path.setAttribute("d",region.d);
@@ -312,7 +340,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     const [left,top,width,height]=region.box;
     const extra=12*Math.max(width*.8,height)/180;
     const terrain=document.createElementNS(namespace,"image");
-    terrain.setAttribute("href","/data/relief/"+region.code+".webp");
+    if(!baked)terrain.setAttribute("href","/data/relief/"+region.code+".webp");
     terrain.setAttribute("x",String(left));
     terrain.setAttribute("y",String(top-extra));
     terrain.setAttribute("width",String(width));
@@ -346,7 +374,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     for(const el of [hit,pin,button])preview(el,region.code);
   }
   for(const code of atlas.lit)nav.append(nodes.get(code)!.button);
-  panel.querySelectorAll(".limits").forEach(path=>path.setAttribute("d",atlas.lines));
+  if(!baked)panel.querySelectorAll(".limits").forEach(path=>path.setAttribute("d",atlas.lines));
   layout.addEventListener("pointerleave",()=>{if(!mobile.matches && !panel.inert)select(pinned)});
   const sizes=new ResizeObserver(measureAnchors);
   sizes.observe(layout);sizes.observe(plate);
@@ -417,6 +445,10 @@ export async function mountAtlas(screen: MediaQueryList) {
     entry.inert=p>.15;
     globe.inert=p>=.5;
     panel.inert=p<.5;
+    if(!panel.inert && !liftFrame && (moving.size || lineTime<215)){
+      frameTime=performance.now();
+      liftFrame=requestAnimationFrame(stepLift);
+    }
     void updatePiece();
     cover(!!focusPoint || p>=.5);
   }
@@ -468,8 +500,9 @@ export async function mountAtlas(screen: MediaQueryList) {
     const speed=previous?(from-previous.position(Math.max(0,t-.01)))/(.01*previous.duration):0;
     const to=toAtlas?height+Math.max(0,height+header.offsetHeight-innerHeight):0;
     const distance=clamp(Math.abs(to-from)/height);
-    const duration=settling?420:previous?turnaround(distance):toAtlas?
-      (focusPoint?1380:mobile.matches?1510:1660):focusPoint?1140:1330;
+    const snapshotDuration=mobile.matches ? 1100 : 1300;
+    const duration=settling?420:previous?turnaround(distance):focusPoint?snapshotDuration:
+      toAtlas?(mobile.matches?1510:1660):1330;
     // Carry a little momentum through a reversal without scrolling the sticky
     // stage or flashing either endpoint for a single frame.
     const position=(k:number)=>from+(to-from)*ease(k)+speed*duration*k*(1-k)**8;
@@ -484,6 +517,8 @@ export async function mountAtlas(screen: MediaQueryList) {
     globe.inert=panel.inert=entry.inert=true;
     piece?.show(false);
     tilt.show(false);
+    cancelAnimationFrame(liftFrame);
+    liftFrame=0;
     // The stage stays sticky. Commit the scroll position only once, after compositing.
     const samples=Array.from({length:61},(_,i)=>pose(clamp(position(i/60)/height)));
     const timing={duration,fill:"both" as const};
@@ -499,9 +534,6 @@ export async function mountAtlas(screen: MediaQueryList) {
     worldUI.forEach(el=>tracks.push(el.animate(samples.map(v=>({opacity:v.entry})),timing)));
     atlasUI.forEach(el=>tracks.push(el.animate(samples.map(v=>({opacity:v.details})),timing)));
     transition={tracks,to,duration,position};
-    if(toAtlas && !warming)requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(transition?.to)warmPieces();
-    }));
     previous?.tracks.forEach(track=>track.cancel());
     const crossing=samples.findIndex(v=>(v.reveal>=.33)===toAtlas);
     lightTimer=window.setTimeout(()=>panel.classList.toggle("lit-up",toAtlas),duration*crossing/60);
@@ -643,4 +675,17 @@ export async function mountAtlas(screen: MediaQueryList) {
   mobile.addEventListener("change",adapt);
   sync();
   adapt();
+  // Do not replace an outline or a running model halfway through a transition.
+  still.decode().then(()=>{
+    if(current!=="410000" || transition || !panel.inert || plate.dataset.ready)return;
+    plate.append(still);
+    plate.setAttribute("data-still","");
+  }).catch(()=>{/* The SVG outline is the fallback. */});
+  // Prepare only the initial mesh during idle time. An immediate swipe can
+  // use the baked map and outline before the 3D preview is available.
+  const prepare=()=>{
+    if(!transition && !document.hidden && screen.matches)warmPieces();
+  };
+  if(window.requestIdleCallback)window.requestIdleCallback(prepare);
+  else window.setTimeout(prepare,2500);
 }

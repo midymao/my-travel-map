@@ -1246,7 +1246,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     renderer.setPixelRatio(displayRatio);
     let frameSeconds = 1 / 60;
     let previousRender = 0;
-    let lateFrames = 0;
     let stalledFrames = 0;
     let restingOverview = false;
     let firstFrameAfterPause = false;
@@ -1555,7 +1554,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const now = performance.now();
       if (previousRender && !document.hidden) {
         stalledFrames = now-previousRender > 120 ? Math.min(3,stalledFrames+1) : 0;
-        lateFrames = Math.max(0, Math.min(4, lateFrames + (now-previousRender > 35 ? 1 : -1)));
       }
       previousRender = now;
       if (!advanceFlight && deltaTime > 0) {
@@ -2336,16 +2334,12 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
           b.setAttribute("aria-pressed", String(active));
         });
     }
-    let beforeAtlas: {lat:number;lng:number;altitude:number}|undefined;
-    function showCountry(code, atlasDuration = coarse ? 1320 : 1450, fromScroll = false) {
+    function showCountry(code, atlasDuration = coarse ? 1320 : 1450) {
       const c = countries.find((x) => x.code === code);
       if (!c) return;
-      // When WebGL is already missing consecutive frames, use the last rendered
-      // overview as the transition layer. Keep the live orbit on faster devices.
-      if(code==="CN" && hasAtlas()){
-        if(!selectedCode && !advanceFlight && !framing)beforeAtlas={...world.pointOfView()};
-      }else beforeAtlas=undefined;
-      if (code === "CN" && hasAtlas() && !reduceMotion && (fromScroll || lateFrames >= 2 || frameSeconds > .029) &&
+      // Hold the last presented WebGL frame in its compositor layer. Reading
+      // pixels back from a cleared WebGL drawing buffer can produce a black frame.
+      if (code === "CN" && hasAtlas() && !reduceMotion &&
           !selectedCode && !framing && !advanceFlight) {
         setCountryDrawer(false);
         finishIntro();
@@ -2393,9 +2387,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       applyPolygonStyle();
       if (fromAtlas && !reduceMotion) {
         const {lat,lng} = world.pointOfView();
-        flyTo(beforeAtlas ?? {lat,lng,altitude:overviewAltitude()}, atlasDuration);
+        flyTo({lat,lng,altitude:overviewAltitude()}, atlasDuration);
       } else flyTo({ altitude: overviewAltitude() });
-      if(!fromAtlas)beforeAtlas=undefined;
       clearTimeout(resumeTimer);
       if (!reduceMotion)
         resumeTimer = setTimeout(
@@ -2430,7 +2423,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (countryBtn) showCountry(countryBtn.dataset.countryBtn);
       else if (resetBtn) showOverview();
     });
-    root.addEventListener("atlas-open", e => showCountry("CN",(e as CustomEvent).detail?.duration,true));
+    root.addEventListener("atlas-open", e => showCountry("CN",(e as CustomEvent).detail?.duration));
     root.addEventListener("atlas-reset", e => { if (selectedCode) showOverview(true,(e as CustomEvent).detail?.duration); });
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !selectedCode || e.defaultPrevented || root.inert) return;
@@ -2460,6 +2453,11 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (framing || phonePortrait.matches || camera.view?.enabled) {
         frameGlobe(framing);
         positionStops();
+      }
+      // A resize clears the paused canvas. Refresh just the retained frame
+      // behind the atlas so the reverse flight never starts with an empty globe.
+      if (entered && root.hasAttribute("data-atlas-covered")) {
+        renderer.render(globeScene, camera);
       }
     }).observe(el);
     desktop.addEventListener("change", () => {
@@ -2506,6 +2504,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       }
     }
     root.addEventListener("atlas-visibility",()=>{
+      imageCache.setSuspended(root.hasAttribute("data-atlas-covered"));
       // Sustained sub-8fps rendering: retain the exact overview until interaction.
       if (root.hasAttribute("data-atlas-covered")) {
         restingOverview = stalledFrames >= 2 && !selectedCode && !advanceFlight &&

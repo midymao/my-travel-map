@@ -24,6 +24,8 @@
           <clipPath id="mainland-frame"><rect x="0" y="-65" width="1000" height="666" rx="10"/></clipPath>
           <g id="districts"></g>
         </defs>
+        <image class="snapshot" x="-100" y="-160" width="1500" height="940"
+          preserveAspectRatio="none" aria-hidden="true" pointer-events="none"/>
         <image class="context" x="-100" y="-160" width="1500" height="940"
           preserveAspectRatio="none" aria-hidden="true" pointer-events="none"/>
         <g clip-path="url(#mainland-frame)" class="stone">
@@ -107,6 +109,12 @@
   }
   .relief,.bedrock { position:absolute;left:-2%;top:4%;width:106%;height:95%;overflow:visible;transform:rotate(5deg); }
   .bedrock { pointer-events:none; }
+  .snapshot { display:none }
+  .has-snapshot .snapshot { display:inline }
+  .has-snapshot .stone,.has-snapshot .context { display:none }
+  /* Keep only raised provinces and hover outlines above the baked terrain. */
+  .has-snapshot .faces :global(.lit:not(.raised) > *) { display:none }
+  .has-snapshot .faces :global(.lit.hovered:not(.raised) > use:nth-child(3)) { display:inline }
   .relief,.bedrock { will-change:transform; }
   .context { opacity:.4;filter:blur(.38px); }
   .base-shadow { filter:drop-shadow(1px 12px 14px #000b); }
@@ -132,6 +140,12 @@
   .plate canvas:active { cursor:grabbing; }
   .plate canvas:focus-visible { outline:1px solid #d6c6a6;outline-offset:-3px; }
   .plate[data-ready] .engraving,.plate:not([data-ready]) canvas { opacity:0; }
+  .plate :global(img) {
+    position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+    filter:drop-shadow(0 12px 8px #0009);pointer-events:none;
+  }
+  .plate[data-still] .engraving,.plate[data-ready] :global(img) {display:none}
+  .plate[data-still] canvas {transition:none}
   .engraving { fill:url(#steel);stroke:#d9e1e4;filter:drop-shadow(0 7px 3px #0009); }
   .engraving path { vector-effect:non-scaling-stroke;stroke-width:.8; }
   .prev,.next,.veil,.progress {display:none}

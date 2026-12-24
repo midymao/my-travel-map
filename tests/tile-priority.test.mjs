@@ -49,6 +49,23 @@ test('foreground promotes a paused prefetch and shares one fetch and decode', as
   } finally { cache.dispose(); globalThis.fetch = original; }
 });
 
+test('a covered globe holds foreground tiles and resumes each queued request once', async () => {
+  const original = globalThis.fetch, order = [];
+  const cache = new TileImageCache();
+  globalThis.fetch = async source => { order.push(source); return new Response(jpeg()); };
+  try {
+    const first = cache.load(tile(45), 'first');
+    cache.setSuspended(true);
+    const second = cache.load(tile(-60), 'second');
+    assert.equal(cache.load(tile(45), 'first'), first);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.deepEqual(order, []);
+    cache.setSuspended(false);
+    await Promise.all([first, second]);
+    assert.deepEqual(order, ['first', 'second']);
+  } finally { cache.dispose(); globalThis.fetch = original; }
+});
+
 test('foreground requests follow the configured ranking and reserve capacity over background work', async () => {
   const original = globalThis.fetch, order = [];
   const cache = new TileImageCache();

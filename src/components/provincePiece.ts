@@ -199,7 +199,8 @@ export function createPiece(canvas:HTMLCanvasElement) {
         mesh.add(tower);
       }else if(tower?.parent===mesh)mesh.remove(tower);
       const sweeping=!mobile.matches && now-lastSwitch<245;
-      if(!active || sweeping || (slow>=2 && (!mobile.matches || now-lastSwitch<180) && !cache.has(code))){
+      const initialPreview=!active && !plate.hasAttribute("data-still");
+      if(initialPreview || sweeping || (slow>=2 && (!mobile.matches || now-lastSwitch<180) && !cache.has(code))){
         mesh.geometry=cached(code+"-preview",buffers.preview);
         refine=window.setTimeout(()=>{
           mesh.geometry=cached(code,buffers.full);

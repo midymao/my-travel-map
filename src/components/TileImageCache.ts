@@ -38,6 +38,7 @@ export class TileImageCache {
   private activeBackground = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private disposed = false;
+  private suspended = false;
   private lifetime = new AbortController();
   private scheduling: PreloadSchedule = {};
   private maxRequests = 6;
@@ -46,6 +47,13 @@ export class TileImageCache {
   has(tile: TileAddress) { return this.blobs.has(tileKey(tile)); }
   configure(schedule: PreloadSchedule, maxRequests = 6) {
     this.scheduling = schedule; this.maxRequests = maxRequests; this.pump();
+  }
+  // A covered globe has no visible tiles. Keep queued promises and allow
+  // in-flight downloads to finish without starting more (including foreground).
+  setSuspended(value: boolean) {
+    if (this.suspended === value) return;
+    this.suspended = value;
+    this.pump();
   }
   open() {
     this.opening ??= (async () => {
@@ -80,8 +88,8 @@ export class TileImageCache {
     this.decodes.set(key, promise); return promise;
   }
   private pump() {
-    if (this.disposed) return;
     clearTimeout(this.timer); this.timer = undefined;
+    if (this.disposed || this.suspended) return;
     while (this.active < this.maxRequests) {
       const candidates = [...this.tasks.values()].filter(task => !task.started &&
         (task.foreground || (!this.scheduling.paused?.() && this.activeBackground < (this.maxRequests >= 6 ? 2 : 1))));
