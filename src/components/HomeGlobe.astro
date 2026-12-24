@@ -1006,7 +1006,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       document.querySelector<HTMLElement>(".site-header a")?.focus({ preventScroll: true });
     }
   }
-  retryButton?.addEventListener("click", () => location.reload());
 
   async function init() {
     const el = root.querySelector("[data-globe-canvas]");
