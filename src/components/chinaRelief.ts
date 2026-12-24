@@ -89,7 +89,11 @@ export async function mountAtlas(screen: MediaQueryList) {
         if(!res.ok)throw Error(String(res.status));
         const grid=new Uint8Array(await res.arrayBuffer());
         worker?.postMessage({code,grid},[grid.buffer]);
-      }).catch(error=>{requested.delete(code);console.warn("Terrain preview unavailable",error)});
+      }).catch(error=>{
+        requested.delete(code);
+        console.warn("Terrain preview unavailable",error);
+        queueNextPiece();
+      });
   }
   function warmPieces(){
     if(warming || !current)return;
@@ -103,19 +107,38 @@ export async function mountAtlas(screen: MediaQueryList) {
       console.warn("Terrain worker unavailable, retaining province outlines");
     };
     worker.onmessage=({data})=>{
-      if(data.error){requested.delete(data.code);console.warn(data.error);return}
+      if(data.error){
+        requested.delete(data.code);
+        console.warn(data.error);
+        queueNextPiece();
+        return;
+      }
       terrain.set(data.code,data.buffers);
       if(current===data.code)updatePiece();
+      else queueNextPiece();
       if(terrain.size===atlas.lit.length){worker?.terminate();worker=undefined}
     };
     import("./provincePiece").then(module=>{factory=module.createPiece;updatePiece()})
       .catch(error=>console.warn("Terrain preview unavailable",error));
-    // Two low-priority downloads at a time. A newly hovered region can skip the queue.
-    const queue=[current,...atlas.lit];
-    async function fill(){
-      while(queue.length)await requestPiece(queue.shift()!);
-    }
-    void fill();void fill();
+    void requestPiece(current);
+  }
+  // Keep just one background mesh in flight. Wait for the worker to return
+  // its buffers before scheduling another, and stop when leaving the atlas.
+  let nextPieceTimer=0;
+  const backgroundQueue=[...atlas.lit];
+  function queueNextPiece(){
+    clearTimeout(nextPieceTimer);
+    if(!worker || panel.inert || transition)return;
+    nextPieceTimer=window.setTimeout(()=>{
+      if(panel.inert || transition || !worker)return;
+      if(requested.size>terrain.size)return;
+      while(backgroundQueue.length){
+        const next=backgroundQueue.shift()!;
+        if(requested.has(next))continue;
+        void requestPiece(next);
+        break;
+      }
+    },250);
   }
   function updatePiece(){
     tilt.show(!!piece && mobile.matches && !panel.inert && !aside.classList.contains("directory"));
@@ -125,6 +148,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     }
     warmPieces();
     void requestPiece(current);
+    queueNextPiece();
     const buffers=terrain.get(current);
     if(piece && buffers){
       piece.set(current,buffers,direction);
@@ -258,8 +282,11 @@ export async function mountAtlas(screen: MediaQueryList) {
     lift(tile,previous);
   }
   function preview(el:Element,code:string){
-    el.addEventListener("pointerenter",()=>{ if (!panel.inert && !mobile.matches) select(code); });
-    el.addEventListener("focus",()=>{if(!mobile.matches)select(code)});
+    el.addEventListener("pointerenter",()=>{
+      if(panel.inert || mobile.matches)return;
+      nodes.get(code)?.face.classList.add("hovered");
+    });
+    el.addEventListener("pointerleave",()=>nodes.get(code)?.face.classList.remove("hovered"));
     el.addEventListener("click",()=>{pinned=code;select(code);directory(false)});
   }
   for (const region of atlas.regions){
@@ -300,7 +327,6 @@ export async function mountAtlas(screen: MediaQueryList) {
     face.replaceChildren(use,terrain,edge,warm);
     const dot=document.createElementNS(namespace,"circle");
     dot.setAttribute("cx",String(x));dot.setAttribute("cy",String(y));dot.setAttribute("r","5.5");
-    dot.style.setProperty("--lag",Math.round((x-200)*.54)+"ms");
     dots.append(dot);
     const button=document.createElement("button");
     button.type="button";button.textContent=cn;button.title=en;
@@ -367,7 +393,6 @@ export async function mountAtlas(screen: MediaQueryList) {
       globe:1-span(.54,.9),
       entry:1-span(0,.2),
       details:span(.59,.975),
-      raised:span(.52,.92),
       leader:span(.78,.985),
       reveal,
       lift:`scale(${.86+.14*span(.12,1)})`,
@@ -449,12 +474,12 @@ export async function mountAtlas(screen: MediaQueryList) {
     // stage or flashing either endpoint for a single frame.
     const position=(k:number)=>from+(to-from)*ease(k)+speed*duration*k*(1-k)**8;
     const finish=()=>{
-      commit(to);
+      const finalHeight=globe.offsetHeight;
+      commit(toAtlas ? finalHeight+Math.max(0,finalHeight+header.offsetHeight-innerHeight) : 0);
       if(!settling)(toAtlas?back:entry).focus({preventScroll:true});
     };
     if(!motion.matches || distance<.001)return finish();
     if(!previous)alignCamera();
-    if(toAtlas)warmPieces();
     cover(!!focusPoint || (settling && toAtlas));
     globe.inert=panel.inert=entry.inert=true;
     piece?.show(false);
@@ -470,17 +495,13 @@ export async function mountAtlas(screen: MediaQueryList) {
     ];
     tracks.push(canvas.animate(samples.map(v=>({transform:v.zoom})),timing));
     tracks.push(leader.animate(samples.map(v=>({opacity:v.leader})),timing));
-    // Offset the selected tile's normal lift until the relief settles. The
-    // independent translate channel leaves its pointer-driven transform intact.
-    const tile=nodes.get(current);
-    if(tile && !settling){
-      const lift=samples.map(v=>({translate:`0 ${10*(1-v.raised)}px`}));
-      tracks.push(tile.face.animate(lift,timing),tile.dot.animate(lift,timing),
-        tile.warm.animate(samples.map(v=>({opacity:v.raised})),timing));
-    }
+    // Keep the filtered relief static inside its composited layer during travel.
     worldUI.forEach(el=>tracks.push(el.animate(samples.map(v=>({opacity:v.entry})),timing)));
     atlasUI.forEach(el=>tracks.push(el.animate(samples.map(v=>({opacity:v.details})),timing)));
     transition={tracks,to,duration,position};
+    if(toAtlas && !warming)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(transition?.to)warmPieces();
+    }));
     previous?.tracks.forEach(track=>track.cancel());
     const crossing=samples.findIndex(v=>(v.reveal>=.33)===toAtlas);
     lightTimer=window.setTimeout(()=>panel.classList.toggle("lit-up",toAtlas),duration*crossing/60);
@@ -605,6 +626,7 @@ export async function mountAtlas(screen: MediaQueryList) {
   window.addEventListener("scroll",schedule,{passive:true});
   let viewportWidth=innerWidth;
   window.addEventListener("resize",()=>{
+    if(transition && mobile.matches && viewportWidth===innerWidth)return;
     const keepAtlas=mobile.matches && viewportWidth!==innerWidth && (!panel.inert || !!transition?.to);
     viewportWidth=innerWidth;
     if(keepAtlas)commit(globe.offsetHeight);

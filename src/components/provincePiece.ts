@@ -108,7 +108,8 @@ export function createPiece(canvas:HTMLCanvasElement) {
     if(spin || outgoing.visible){
       // While sweeping the list, spend the frame on the next selection,
       // not on a subpixel change in the departing model's rotation.
-      const wait=moving?0:hold-performance.now();
+      const settling=Math.abs(targetX-rx)+Math.abs(targetY-ry)>.001;
+      const wait=outgoing.visible || settling ? 0 : hold-performance.now();
       if(wait>0)resume=window.setTimeout(request,wait);
       else request();
     }
@@ -198,12 +199,12 @@ export function createPiece(canvas:HTMLCanvasElement) {
         mesh.add(tower);
       }else if(tower?.parent===mesh)mesh.remove(tower);
       const sweeping=!mobile.matches && now-lastSwitch<245;
-      if(sweeping || (slow>=2 && (!mobile.matches || now-lastSwitch<180) && !cache.has(code))){
+      if(!active || sweeping || (slow>=2 && (!mobile.matches || now-lastSwitch<180) && !cache.has(code))){
         mesh.geometry=cached(code+"-preview",buffers.preview);
         refine=window.setTimeout(()=>{
           mesh.geometry=cached(code,buffers.full);
           request();
-        },sweeping?125:160);
+        },!active ? 350 : sweeping ? 125 : 160);
       }else mesh.geometry=cached(code,buffers.full);
       lastSwitch=now;
       active=code;

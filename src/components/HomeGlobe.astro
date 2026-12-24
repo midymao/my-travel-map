@@ -2337,7 +2337,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         });
     }
     let beforeAtlas: {lat:number;lng:number;altitude:number}|undefined;
-    function showCountry(code, atlasDuration = coarse ? 1320 : 1450) {
+    function showCountry(code, atlasDuration = coarse ? 1320 : 1450, fromScroll = false) {
       const c = countries.find((x) => x.code === code);
       if (!c) return;
       // When WebGL is already missing consecutive frames, use the last rendered
@@ -2345,7 +2345,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if(code==="CN" && hasAtlas()){
         if(!selectedCode && !advanceFlight && !framing)beforeAtlas={...world.pointOfView()};
       }else beforeAtlas=undefined;
-      if (code === "CN" && hasAtlas() && !reduceMotion && (lateFrames >= 2 || frameSeconds > .029) &&
+      if (code === "CN" && hasAtlas() && !reduceMotion && (fromScroll || lateFrames >= 2 || frameSeconds > .029) &&
           !selectedCode && !framing && !advanceFlight) {
         setCountryDrawer(false);
         finishIntro();
@@ -2430,7 +2430,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (countryBtn) showCountry(countryBtn.dataset.countryBtn);
       else if (resetBtn) showOverview();
     });
-    root.addEventListener("atlas-open", e => showCountry("CN",(e as CustomEvent).detail?.duration));
+    root.addEventListener("atlas-open", e => showCountry("CN",(e as CustomEvent).detail?.duration,true));
     root.addEventListener("atlas-reset", e => { if (selectedCode) showOverview(true,(e as CustomEvent).detail?.duration); });
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !selectedCode || e.defaultPrevented || root.inert) return;
