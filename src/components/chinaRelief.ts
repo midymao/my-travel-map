@@ -53,6 +53,7 @@ export async function mountAtlas(screen: MediaQueryList) {
   const svg=panel.querySelector<SVGSVGElement>(".relief")!;
   const flat=panel.querySelector(".flat")!;
   const faces=svg.querySelector(".faces")!;
+  const sockets=svg.querySelector(".sockets")!;
   const dots=svg.querySelector(".points")!;
   const hits=document.createElementNS(namespace,"g");
   svg.append(hits);
@@ -192,7 +193,7 @@ export async function mountAtlas(screen: MediaQueryList) {
   const line=panel.querySelector(".leader path")!;
   const end=panel.querySelector(".leader circle")!;
   type Tile={region:Region;face:SVGGElement;warm:SVGGElement;dot:SVGCircleElement;button:HTMLButtonElement;
-    rise:number;velocity:number};
+    socket?:SVGUseElement;rise:number;velocity:number};
   const nodes=new Map<string,Tile>();
   const moving=new Set<Tile>();
   let lifted:Tile|undefined;
@@ -262,7 +263,17 @@ export async function mountAtlas(screen: MediaQueryList) {
       // duplicate face over the last 3px, before hiding its SVG children.
       if(baked){
         const t=Math.min(1,Math.max(0,tile.rise/.3));
-        tile.face.style.opacity=tile.rise===0 && !goal ? "" : String(t*t*(3-2*t));
+        const opacity=String(t*t*(3-2*t));
+        tile.face.style.opacity=tile.rise===0 && !goal ? "" : opacity;
+        // Cover the stationary relief in the snapshot, including its pale edge.
+        // Keep the cover behind all moving faces during a rapid selection change.
+        if(tile.socket){
+          tile.socket.style.opacity=opacity;
+          if(!goal && tile.rise===0){
+            tile.socket.remove();
+            tile.socket=undefined;
+          }
+        }
       }
     }
     lineTime=motion.matches?lineTime+dt:215;
@@ -308,6 +319,12 @@ export async function mountAtlas(screen: MediaQueryList) {
     if(request!==liftRequest)return;
     lifted=tile;
     if(!previous)tile.rise=1;
+    if(baked && !tile.socket){
+      tile.socket=document.createElementNS(namespace,"use");
+      tile.socket.setAttribute("href","#land-"+tile.region.code);
+      tile.socket.style.opacity="0";
+      sockets.append(tile.socket);
+    }
     tile.face.classList.add("raised");
     moving.add(tile);
     animateLift();
