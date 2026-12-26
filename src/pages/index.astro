@@ -10,6 +10,18 @@ import HomeLoading from "../components/HomeLoading.astro";
   description="一颗会转动的地球，记录我去过的国家和城市。"
   flush
 >
+  <script is:inline slot="head">
+    // On reload the browser can restore the atlas scroll offset while the
+    // journey is still only one screen tall, leaving it midway through the fade.
+    if (performance.getEntriesByType("navigation")[0]?.type === "reload") {
+      const previous = history.scrollRestoration;
+      history.scrollRestoration = "manual";
+      document.addEventListener("home-ready", () => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+        history.scrollRestoration = previous;
+      }, { once: true });
+    }
+  </script>
   <link slot="head" rel="preload" as="image" href="/textures/earth-day-4k.webp" media="(pointer: coarse)" crossorigin="anonymous" fetchpriority="high" />
   <link slot="head" rel="preload" as="fetch" href="/data/home-countries.json" crossorigin="anonymous" />
   <link slot="head" rel="preload" as="fetch" href="/data/china-provinces.geo.json" crossorigin="anonymous" />

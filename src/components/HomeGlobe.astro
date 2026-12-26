@@ -1003,6 +1003,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     });
   }
   function revealHome() {
+    document.dispatchEvent(new Event("home-ready"));
     const moveFocus = loadingPage?.contains(document.activeElement);
     loadingPage?.setAttribute("hidden", "");
     delete document.documentElement.dataset.homeLoadingActive;
