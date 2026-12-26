@@ -1,7 +1,32 @@
 import {sculptShanghai} from "./shanghai";
+import {templeShade} from "./beijing";
+import {sculptTianjin} from "./tianjin";
+import {sculptJiangsu} from "./jiangsu";
+import {sculptZhejiang} from "./zhejiang";
+import {sculptHubei} from "./hubei";
+import {sculptShandong} from "./shandong";
+import {sculptGuangdong} from "./guangdong";
+import {sculptHenan} from "./henan";
+import {sculptHebei} from "./hebei";
+import {sculptLiaoning} from "./liaoning";
+import {sculptShanxi} from "./shanxi";
+import {sculptShaanxi} from "./shaanxi";
+import {sculptGansu} from "./gansu";
+import {sculptQinghai} from "./qinghai";
+import {sculptTibet} from "./tibet";
+import {sculptHongKong} from "./hongKong";
 
 // Adjacent land cells share a corner height. Only exposed edges need a cut face.
-function geometry(grid:Uint8Array, shanghai:boolean) {
+function geometry(grid:Uint8Array, code:string) {
+  const sculpt=code==="310000" ? sculptShanghai : code==="120000" ? sculptTianjin :
+    code==="320000" ? sculptJiangsu : code==="330000" ? sculptZhejiang :
+    code==="420000" ? sculptHubei : code==="370000" ? sculptShandong :
+    code==="440000" ? sculptGuangdong : code==="410000" ? sculptHenan :
+    code==="130000" ? sculptHebei : code==="210000" ? sculptLiaoning :
+    code==="140000" ? sculptShanxi : code==="610000" ? sculptShaanxi :
+    code==="620000" ? sculptGansu : code==="630000" ? sculptQinghai :
+    code==="540000" ? sculptTibet : code==="810000" ? sculptHongKong : undefined;
+  const beijing=code==="110000";
   const w=grid[0], h=grid[1], peak=grid[2]+256*grid[3], n=Math.max(w,h);
   const cell=(x:number,y:number)=>x<0||x>=w||y<0||y>=h?0:grid[4+y*w+x];
   const pos:number[]=[], colors:number[]=[], indices:number[]=[];
@@ -12,9 +37,10 @@ function geometry(grid:Uint8Array, shanghai:boolean) {
   for(let y=0;y<=h;y++)for(let x=0;x<=w;x++){
     const values=[cell(x,y),cell(x-1,y),cell(x,y-1),cell(x-1,y-1)].filter(Boolean);
     const v=values.reduce((sum,a)=>sum+a-1,0)/(254*(values.length||1));
-    colors.push(.29+.64*v,.41+.48*v,.49+.31*v);
     const px=(x-w/2)/n, pz=(y-h/2)/n;
-    const height=shanghai ? sculptShanghai(px,pz,v*relief,colors) : v*relief;
+    const shade=beijing ? templeShade(px,pz) : 1;
+    colors.push((.29+.64*v)*shade,(.41+.48*v)*shade,(.49+.31*v)*shade);
+    const height=sculpt ? sculpt(px,pz,v*relief,colors) : v*relief;
     pos.push(px,height,pz);
   }
   function wall(a:number,b:number){
@@ -75,8 +101,7 @@ export type MeshBuffers=ReturnType<typeof geometry>;
 export type TerrainBuffers={full:MeshBuffers;preview:MeshBuffers};
 self.onmessage=({data:{grid,code}})=>{
   try {
-    const shanghai=code==="310000";
-    const buffers={full:geometry(grid,shanghai),preview:geometry(previewGrid(grid),shanghai)};
+    const buffers={full:geometry(grid,code),preview:geometry(previewGrid(grid),code)};
     const transfer=Object.values(buffers).flatMap(m=>Object.values(m).map(a=>a.buffer));
     self.postMessage({code,buffers},{transfer});
   } catch(error){self.postMessage({code,error:String(error)})}

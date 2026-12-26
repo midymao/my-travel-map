@@ -1,8 +1,7 @@
 import {
-  BoxGeometry, BufferAttribute, type BufferGeometry, CylinderGeometry, Group, Quaternion,
-  Mesh, MeshStandardMaterial, SphereGeometry, Vector3
+  BoxGeometry, type BufferGeometry, CylinderGeometry, Group, Quaternion, SphereGeometry, Vector3
 } from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { assemble } from "./landmark";
 import { buildings, feet, lujiazui } from "./shanghai";
 
 export function orientalPearl() {
@@ -45,18 +44,7 @@ export function orientalPearl() {
     if (h>.08) stone.push(new BoxGeometry(w*.72,.009,d*.72).translate(x,h+.004,z));
   }
 
-  // Batch fixed shapes by finish, using the same vertex-colour shader as the land.
-  function assemble(parts: BufferGeometry[], color: number) {
-    const geometry = mergeGeometries(parts);
-    const colors = new Uint8Array(geometry.getAttribute("position").count*3).fill(255);
-    geometry.setAttribute("color", new BufferAttribute(colors,3,true));
-    const material = new MeshStandardMaterial({
-      color, roughness:.84, metalness:.06, vertexColors:true
-    });
-    district.add(new Mesh(geometry,material));
-    for (const part of parts) part.dispose();
-  }
-  assemble(stone, 0x8499a8);
-  assemble(pearls, 0xf2dfbc);
+  assemble(district, stone, 0x8499a8);
+  assemble(district, pearls, 0xf2dfbc);
   return district;
 }
