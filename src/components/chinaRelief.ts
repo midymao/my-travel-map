@@ -95,7 +95,6 @@ export async function mountAtlas(screen: MediaQueryList) {
   let piece:ReturnType<typeof import("./provincePiece").createPiece>|undefined;
   const tilt=setupPhotoTilt(panel.querySelector(".motion-toggle"),plate,
     (pitch:number,yaw:number)=>piece?.tilt(pitch,yaw));
-  let direction=1;
   const terrain=new Map<string,import("./province.worker").TerrainBuffers>();
   const requested=new Set<string>();
   let worker:Worker|undefined, warming=false, pieceFrame=0;
@@ -154,6 +153,7 @@ export async function mountAtlas(screen: MediaQueryList) {
       while(backgroundQueue.length){
         const next=backgroundQueue.shift()!;
         if(requested.has(next))continue;
+        loadRelief(nodes.get(next)!);
         void requestPiece(next);
         break;
       }
@@ -170,8 +170,8 @@ export async function mountAtlas(screen: MediaQueryList) {
     queueNextPiece();
     const buffers=terrain.get(current);
     if(piece && buffers){
-      piece.set(current,buffers,direction);
       piece.show(true);
+      piece.set(current,buffers);
       return;
     }
     if(pieceFrame || !factory || !buffers)return;
@@ -182,7 +182,7 @@ export async function mountAtlas(screen: MediaQueryList) {
       if(!buffers)return;
       try {
         piece??=factory(pieceCanvas);
-        piece.set(current,buffers,direction);
+        piece.set(current,buffers);
         tilt.show(mobile.matches && !aside.classList.contains("directory"));
         piece.show(true);
       }catch(error){factory=undefined;console.warn("Terrain preview unavailable",error)}
@@ -195,6 +195,8 @@ export async function mountAtlas(screen: MediaQueryList) {
     rise:number;velocity:number};
   const nodes=new Map<string,Tile>();
   const moving=new Set<Tile>();
+  let lifted:Tile|undefined;
+  let liftRequest=0;
   let current="", pinned="410000";
   const anchors=new Map<string,{x:number;y:number}>();
   let liftX=0,liftY=0,origin={x:0,y:0},target={x:0,y:0};
@@ -239,9 +241,8 @@ export async function mountAtlas(screen: MediaQueryList) {
     liftFrame=0;
     const dt=Math.max(0,Math.min(40,now-frameTime));
     frameTime=now;
-    const selected=nodes.get(current);
     for(const tile of moving){
-      const goal=tile===selected?1:0;
+      const goal=tile===lifted?1:0;
       const error=tile.rise-goal;
       const seconds=dt/1000,omega=13;
       const decay=Math.exp(-omega*seconds);
@@ -257,21 +258,59 @@ export async function mountAtlas(screen: MediaQueryList) {
       const transform=`translateY(${-10*tile.rise}px)`;
       tile.face.style.transform=tile.dot.style.transform=transform;
       tile.warm.style.opacity=String(tile.rise);
+      // The baked surface already contains this province. Blend out the
+      // duplicate face over the last 3px, before hiding its SVG children.
+      if(baked){
+        const t=Math.min(1,Math.max(0,tile.rise/.3));
+        tile.face.style.opacity=tile.rise===0 && !goal ? "" : String(t*t*(3-2*t));
+      }
     }
     lineTime=motion.matches?lineTime+dt:215;
     drawLeader();
     if(moving.size || lineTime<215)liftFrame=requestAnimationFrame(stepLift);
   }
-  function lift(tile:Tile,previous?:Tile){
+  function loadRelief(tile:Tile){
+    const images=Array.from(tile.face.querySelectorAll("image"));
+    for(const image of images){
+      if(!image.hasAttribute("href"))image.setAttribute("href","/data/relief/"+tile.region.code+".webp");
+    }
+    return images;
+  }
+  function animateLift(){
+    if(liftFrame || transition)return;
+    frameTime=performance.now();
+    stepLift(frameTime);
+  }
+  async function lift(tile:Tile,previous?:Tile){
+    const request=++liftRequest;
     lineFrom=origin;
     lineTime=previous?0:215;
-    if(previous)moving.add(previous);
-    else tile.rise=1;
-    moving.add(tile);
-    if(!liftFrame){
-      frameTime=performance.now();
-      stepLift(frameTime);
+    if(lifted)moving.add(lifted);
+    lifted=undefined;
+    animateLift();
+    // Normal and sunlit faces are distinct SVG images. Keep the baked
+    // terrain visible until both can paint, even on a cold connection.
+    const images=loadRelief(tile);
+    try {
+      if(typeof images[0].decode==="function"){
+        await Promise.all(images.map(image=>image.decode()));
+      }else{
+        const texture=new Image();
+        texture.src=images[0].getAttribute("href")!;
+        await texture.decode();
+      }
+    }catch{
+      if(request===liftRequest){
+        for(const image of images)image.removeAttribute("href");
+      }
+      return;
     }
+    if(request!==liftRequest)return;
+    lifted=tile;
+    if(!previous)tile.rise=1;
+    tile.face.classList.add("raised");
+    moving.add(tile);
+    animateLift();
   }
   function select(code:string) {
     if(code===current)return;
@@ -280,8 +319,6 @@ export async function mountAtlas(screen: MediaQueryList) {
       plate.removeAttribute("data-still");
     }
     const previous=nodes.get(current);
-    const delta=atlas.lit.indexOf(code)-atlas.lit.indexOf(current);
-    direction=Math.sign(delta)*(Math.abs(delta)>atlas.lit.length/2?-1:1);
     const tile=nodes.get(code)!;
     const {region,face,dot,button}=tile;
     previous?.face.classList.remove("selected");
@@ -290,10 +327,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     current=code;
     bar.style.setProperty("--step",900*atlas.lit.indexOf(code)/(atlas.lit.length-1)+"%");
     faces.append(face);
-    face.classList.add("selected","raised"); dot.classList.add("selected");
-    for(const image of face.querySelectorAll("image:not([href])")){
-      image.setAttribute("href","/data/relief/"+code+".webp");
-    }
+    face.classList.add("selected"); dot.classList.add("selected");
     button.setAttribute("aria-pressed","true");
     const [cn,en]=pins[code];
     panel.querySelector(".name strong")!.textContent=en;
@@ -303,17 +337,29 @@ export async function mountAtlas(screen: MediaQueryList) {
       const scale=Math.min(285/w,136/h);
       engraving.setAttribute("d",region.d);
       engraving.setAttribute("transform",`scale(${scale}) translate(${-x-w/2} ${-y-h/2})`);
-      delete plate.dataset.ready;
+      // Keep the last frame through a short fetch. For slow or failed
+      // requests, fall back to the selected province's outline.
+      piece?.show(false);
+      if(plate.dataset.ready)window.setTimeout(()=>{
+        if(current===code && !terrain.has(code))delete plate.dataset.ready;
+      },450);
     }
     updatePiece();
-    lift(tile,previous);
+    void lift(tile,previous);
   }
   function preview(el:Element,code:string){
     el.addEventListener("pointerenter",()=>{
       if(panel.inert || mobile.matches)return;
-      nodes.get(code)?.face.classList.add("hovered");
+      const tile=nodes.get(code)!;
+      loadRelief(tile);
+      tile.face.classList.add("hovered");
+      tile.dot.classList.add("hovered");
     });
-    el.addEventListener("pointerleave",()=>nodes.get(code)?.face.classList.remove("hovered"));
+    el.addEventListener("pointerleave",()=>{
+      const tile=nodes.get(code)!;
+      tile.face.classList.remove("hovered");
+      tile.dot.classList.remove("hovered");
+    });
     el.addEventListener("click",()=>{pinned=code;select(code);directory(false)});
   }
   for (const region of atlas.regions){
@@ -354,7 +400,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     warm.append(use.cloneNode(),terrain.cloneNode(),edge.cloneNode());
     face.replaceChildren(use,terrain,edge,warm);
     const dot=document.createElementNS(namespace,"circle");
-    dot.setAttribute("cx",String(x));dot.setAttribute("cy",String(y));dot.setAttribute("r","5.5");
+    dot.setAttribute("cx",String(x));dot.setAttribute("cy",String(y));dot.setAttribute("r","2.75");
     dots.append(dot);
     const button=document.createElement("button");
     button.type="button";button.textContent=cn;button.title=en;
@@ -567,7 +613,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     const touch=e.touches[0];
     swipe={x:touch.clientX,y:touch.clientY,time:performance.now(),horizontal:!!el.closest(".switch")};
   },{passive:true});
-  host.addEventListener("touchmove",e=>{
+  function moveSwipe(e:TouchEvent){
     if(!swipe)return;
     if(e.touches.length!==1){swipe=undefined;return}
     const dy=e.touches[0].clientY-swipe.y;
@@ -575,7 +621,17 @@ export async function mountAtlas(screen: MediaQueryList) {
       (dy>0 && window.scrollY<=globe.offsetHeight+2)){
       if(e.cancelable)e.preventDefault();
     }else swipe=undefined;
-  },{passive:false});
+  }
+  // Leave list scrolling entirely on the browser's native scroll path.
+  function syncSwipeListener(){
+    host.removeEventListener("touchmove",moveSwipe);
+    swipe=undefined;
+    if(!globe.querySelector(".country-drawer.is-open")){
+      host.addEventListener("touchmove",moveSwipe,{passive:false});
+    }
+  }
+  globe.addEventListener("country-sheet-change",syncSwipeListener);
+  syncSwipeListener();
   host.addEventListener("touchcancel",()=>{swipe=undefined});
   host.addEventListener("touchend",e=>{
     if(!swipe)return;

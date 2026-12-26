@@ -16,12 +16,12 @@ export function createPiece(canvas:HTMLCanvasElement) {
   scene.add(mesh,sun,rim,new HemisphereLight(0xe0eeff,0x758291,1.15));
   const motion=matchMedia('(prefers-reduced-motion:no-preference)');
   const mobile=matchMedia('(max-width:959px),(pointer:coarse)');
-  const outgoing=mesh.clone();
   let tower:ReturnType<typeof orientalPearl>|undefined;
-  outgoing.visible=false;
-  scene.add(outgoing);
   const plate=canvas.parentElement!;
-  let targetX=0,targetY=0,rx=0,ry=0,phase=0,started=0,direction=1,oldAngle=0;
+  let targetX=0,targetY=0,rx=0,ry=0,phase=0;
+  const amplitude=25*Math.PI/180;
+  let angle=0, swing=0;
+  let fade:Animation|undefined;
   const cache=new Map<string,BufferGeometry>();
   const previews=new Map<string,BufferGeometry>();
   function cached(key:string,buffers:MeshBuffers){
@@ -46,19 +46,27 @@ export function createPiece(canvas:HTMLCanvasElement) {
   let active="",resume=0;
   let lastSwitch=0,refine=0,slow=0;
   let visible=false,frame=0,last=0,pointer=-1,x=0,y=0,pitch=.77,hold=0;
-  let pending: {code:string;buffers:TerrainBuffers;step:number}|undefined;
-  let yaw=0;
+  let pending: {code:string;buffers:TerrainBuffers}|undefined;
   function draw(now:number){
     frame=0;
-    if(pending && visible && !document.hidden){
-      const {code,buffers,step}=pending;
+    if(pending && visible && !document.hidden && fade?.playState!=="running"){
+      const {code,buffers}=pending;
       pending=undefined;
-      if(code!==active)swap(code,buffers,step);
+      const entering=!!active && code!==active && motion.matches;
+      fade?.cancel();
+      fade=undefined;
+      if(code!==active)swap(code,buffers);
+      if(entering){
+        fade=canvas.animate([
+          {opacity:0,transform:"translateY(12%)"},
+          {opacity:1,transform:"translateY(0)"}
+        ],{duration:440,easing:"cubic-bezier(.2,.75,.25,1)"});
+      }
     }
     if(!visible || document.hidden || !active)return;
     const spin=motion.matches && pointer===-1;
     // The idle drift is slow. Reserve full refresh rate for direct interaction.
-    if(spin && !outgoing.visible && now>hold && now-last<30 &&
+    if(spin && now>hold && now-last<30 &&
       Math.abs(targetX-rx)+Math.abs(targetY-ry)<.001 &&
       canvas.parentElement!.dataset.ready===active){
       request();
@@ -71,45 +79,33 @@ export function createPiece(canvas:HTMLCanvasElement) {
     ry=moving?ry+(targetY-ry)*blend:0;
     if(moving && spin)phase+=dt*.00115;
     const lift=moving?Math.sin(phase):0;
-    const t=outgoing.visible && moving?Math.max(0,Math.min(1,(now-started)/510)):1;
-    const k=t*t*(3-2*t);
-    const offset=1.35*camera.right*direction;
-    mesh.position.set(offset*(1-k),lift*.019,0);
-    mesh.scale.setScalar(.79+.21*k);
-    mesh.rotation.y+=ry-yaw;
-    yaw=ry;
+    mesh.position.y=lift*.019;
     mesh.rotation.z=ry*.35;
     mesh.rotation.x=0;
-    if(t<1){
-      outgoing.position.x=-offset*k;
-      outgoing.scale.setScalar(1-.21*k);
-      outgoing.rotation.y=oldAngle-direction*k*.43;
-      mesh.rotation.y=-.21+direction*(1-k)*.55+yaw;
-    }else {
-      outgoing.visible=false;
-      if(tower?.parent===outgoing)outgoing.remove(tower);
-    }
-    sun.position.set(-3+ry*6,2+rx*3,-2);
+    const shanghai=active==="310000";
+    sun.position.set(-3+ry*6,(shanghai ? 3.2 : 1.35)+rx*3,shanghai ? 2 : -2);
     if(mobile.matches){
       plate.style.setProperty("--shadow-x",(-ry*52)+"px");
       plate.style.setProperty("--shadow-y",(rx*38+lift*2)+"px");
-      plate.style.setProperty("--shadow-scale",String(1-lift*.07-.25*Math.sin(Math.PI*k)));
+      plate.style.setProperty("--shadow-scale",String(1-lift*.07));
     }
     if(spin && now>hold){
       if(last>hold)slow=Math.max(0,Math.min(4,slow+(now-last>48?1:-1)));
-      mesh.rotation.y+=Math.min(80,now-last)*.00016;
+      const elapsed=Math.max(0,now-Math.max(last,hold));
+      swing+=2*Math.PI*(shanghai ? elapsed/16000 : Math.min(80,now-last)/36000);
     }
+    mesh.rotation.y=angle+amplitude*Math.sin(swing)+ry;
     last=now;
     const elevation=Math.min(1.52,Math.max(.18,pitch+rx));
     camera.position.set(0,3*Math.sin(elevation),3*Math.cos(elevation));
     camera.lookAt(0,0,0);
     renderer.render(scene,camera);
     if(canvas.parentElement!.dataset.ready!==active)canvas.parentElement!.dataset.ready=active;
-    if(spin || outgoing.visible){
+    if(spin){
       // While sweeping the list, spend the frame on the next selection,
       // not on a subpixel change in the departing model's rotation.
       const settling=Math.abs(targetX-rx)+Math.abs(targetY-ry)>.001;
-      const wait=outgoing.visible || settling ? 0 : hold-performance.now();
+      const wait=settling ? 0 : hold-performance.now();
       if(wait>0)resume=window.setTimeout(request,wait);
       else request();
     }
@@ -134,11 +130,10 @@ export function createPiece(canvas:HTMLCanvasElement) {
   motion.addEventListener('change',request);
   canvas.onpointerdown=e=>{
     if(e.button!==0 || e.pointerType==="touch" || mobile.matches)return;
-    if(outgoing.visible){outgoing.visible=false;request()}
     pointer=e.pointerId;x=e.clientX;y=e.clientY;canvas.setPointerCapture(pointer);
   };
   function rotate(dx:number,dy:number){
-    mesh.rotation.y+=dx;
+    angle+=dx;
     pitch=Math.min(1.45,Math.max(.24,pitch+dy));
     hold=performance.now()+1200;
     request();
@@ -166,34 +161,42 @@ export function createPiece(canvas:HTMLCanvasElement) {
       if(visible===value)return;
       visible=value;
       if(!visible){
-        outgoing.visible=false;
+        pending=undefined;
+        fade?.cancel();
+        fade=undefined;
         rx=ry=0;
         clearTimeout(resume);
         cancelAnimationFrame(frame);
         frame=0;
-      } else request();
+      } else {
+        last=performance.now();
+        request();
+      }
     },
-    set(code:string,buffers:TerrainBuffers,step:number){
-      if(active===code && !pending)return;
-      pending={code,buffers,step};
+    set(code:string,buffers:TerrainBuffers){
+      if((pending?.code ?? active)===code)return;
+      if(code===active){
+        pending=undefined;
+        fade?.cancel();
+        fade=undefined;
+        request();
+        return;
+      }
+      const firstRequest=!pending;
+      pending={code,buffers};
+      if(plate.dataset.ready && firstRequest && visible && motion.matches){
+        const {opacity,transform}=getComputedStyle(canvas);
+        fade?.cancel();
+        fade=canvas.animate([{opacity,transform},{opacity:0,transform}],
+          {duration:155,easing:"ease-out",fill:"forwards"});
+        fade.onfinish=request;
+      }
       request();
     }
   };
-  function swap(code:string,buffers:TerrainBuffers,step:number){
+  function swap(code:string,buffers:TerrainBuffers){
       clearTimeout(refine);
       const now=performance.now();
-      if(active && visible && mobile.matches && motion.matches){
-        if(!outgoing.visible || now-started>255){
-          if(tower?.parent===outgoing)outgoing.remove(tower);
-          if(tower?.parent===mesh)outgoing.add(tower);
-          outgoing.geometry=mesh.geometry;
-          oldAngle=mesh.rotation.y;
-          outgoing.rotation.copy(mesh.rotation);
-        }
-        outgoing.visible=true;
-        started=now;
-        direction=step;
-      }
       if(code==="310000"){
         tower??=orientalPearl();
         mesh.add(tower);
@@ -211,7 +214,8 @@ export function createPiece(canvas:HTMLCanvasElement) {
       active=code;
       // On slow renderers leave headroom for the map lift before auto-rotation.
       hold=now+(slow>=2?600:210);
-      mesh.rotation.y=-.21+yaw;
+      angle=0;
+      swing=Math.asin(-.21/amplitude);
       pitch=code==="310000" ? .64 : .77;
   }
 }

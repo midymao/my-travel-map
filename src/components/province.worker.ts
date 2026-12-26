@@ -1,16 +1,21 @@
-// Build only the upper surface and cut edges. The viewer cannot tilt below the horizon.
+import {sculptShanghai} from "./shanghai";
+
 // Adjacent land cells share a corner height. Only exposed edges need a cut face.
-function geometry(grid:Uint8Array) {
+function geometry(grid:Uint8Array, shanghai:boolean) {
   const w=grid[0], h=grid[1], peak=grid[2]+256*grid[3], n=Math.max(w,h);
   const cell=(x:number,y:number)=>x<0||x>=w||y<0||y>=h?0:grid[4+y*w+x];
   const pos:number[]=[], colors:number[]=[], indices:number[]=[];
   const stride=w+1, count=stride*(h+1);
-  const depth=.082, relief=.19*Math.min(1,peak/1300);
+  // Grids encode fractions of a local peak. Restore metres before applying
+  // the same vertical scale to every province (including preview meshes).
+  const depth=.062, relief=peak/28000;
   for(let y=0;y<=h;y++)for(let x=0;x<=w;x++){
     const values=[cell(x,y),cell(x-1,y),cell(x,y-1),cell(x-1,y-1)].filter(Boolean);
     const v=values.reduce((sum,a)=>sum+a-1,0)/(254*(values.length||1));
-    pos.push((x-w/2)/n,v*relief,(y-h/2)/n);
     colors.push(.29+.64*v,.41+.48*v,.49+.31*v);
+    const px=(x-w/2)/n, pz=(y-h/2)/n;
+    const height=shanghai ? sculptShanghai(px,pz,v*relief,colors) : v*relief;
+    pos.push(px,height,pz);
   }
   function wall(a:number,b:number){
     const i=pos.length/3;
@@ -70,7 +75,8 @@ export type MeshBuffers=ReturnType<typeof geometry>;
 export type TerrainBuffers={full:MeshBuffers;preview:MeshBuffers};
 self.onmessage=({data:{grid,code}})=>{
   try {
-    const buffers={full:geometry(grid),preview:geometry(previewGrid(grid))};
+    const shanghai=code==="310000";
+    const buffers={full:geometry(grid,shanghai),preview:geometry(previewGrid(grid),shanghai)};
     const transfer=Object.values(buffers).flatMap(m=>Object.values(m).map(a=>a.buffer));
     self.postMessage({code,buffers},{transfer});
   } catch(error){self.postMessage({code,error:String(error)})}

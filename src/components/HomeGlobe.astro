@@ -764,7 +764,11 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       background:none;touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent;
     }
     .sheet-grip::before { content:"";width:38px;height:4px;border-radius:2px;background:#ffffff70; }
-    .country-grid { overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;gap:0 12px; }
+    .country-grid {
+      flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;
+      touch-action:pan-y pinch-zoom;scrollbar-width:none;gap:0 12px;
+      -webkit-overflow-scrolling:touch;
+    }
     @media (orientation:portrait) and (min-height:650px) and (max-height:757px) {
       .hero .country-drawer .country-navigation { max-height:273px; }
     }
@@ -920,8 +924,10 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       hideCountryTooltip();
       if (drawerNavigation.contains(document.activeElement)) drawerToggle.focus({ preventScroll: true });
     }
+    const changed=countryDrawer.classList.contains("is-open")!==open;
     countryDrawer.classList.toggle("is-open", open);
     drawerNavigation.inert = !open;
+    if(changed && coarse)root?.dispatchEvent(new Event("country-sheet-change"));
     if (open && matchMedia("(pointer:coarse)").matches) {
       const grid = drawerNavigation.querySelector<HTMLElement>(".country-grid");
       const active = grid?.querySelector<HTMLElement>('[aria-pressed="true"]');
@@ -950,7 +956,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     if (event.key === "Escape") setCountryDrawer(false);
   });
   function showCountryTooltip(button: HTMLButtonElement) {
-    if (!countryTooltip || !button.dataset.countryName) return;
+    if (coarse || !countryTooltip || !button.dataset.countryName) return;
     tooltipButton = button;
     countryTooltip.textContent = button.dataset.countryName;
     countryTooltip.hidden = false;
@@ -2485,7 +2491,10 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     desktop.addEventListener("change", wakeOverview);
     function syncGlobeVisibility() {
       cancelAnimationFrame(resumeFrame);
-      if (globeInView && !root.hasAttribute("data-atlas-covered") && !restingOverview) {
+      const sheetOpen = coarse && countryDrawer?.classList.contains("is-open");
+      const covered = root.hasAttribute("data-atlas-covered");
+      imageCache.setSuspended(!!sheetOpen || covered);
+      if (globeInView && !covered && !sheetOpen && !restingOverview) {
         if (!firstFrameAfterPause) return;
         // resumeAnimation draws synchronously. Let the compositor receive the
         // return tracks before starting WebGL, then stagger tile uploads.
@@ -2500,11 +2509,11 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       else {
         firstFrameAfterPause = true;
         world.pauseAnimation();
-        setMapInteractive(false);
+        if(!sheetOpen)setMapInteractive(false);
       }
     }
+    root.addEventListener("country-sheet-change",syncGlobeVisibility);
     root.addEventListener("atlas-visibility",()=>{
-      imageCache.setSuspended(root.hasAttribute("data-atlas-covered"));
       // Sustained sub-8fps rendering: retain the exact overview until interaction.
       if (root.hasAttribute("data-atlas-covered")) {
         restingOverview = stalledFrames >= 2 && !selectedCode && !advanceFlight &&

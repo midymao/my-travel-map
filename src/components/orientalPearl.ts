@@ -1,60 +1,62 @@
-import {type BufferGeometry,BufferAttribute,CylinderGeometry,Group,Mesh,MeshStandardMaterial,SphereGeometry,Vector3} from "three";
-import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
+import {
+  BoxGeometry, BufferAttribute, type BufferGeometry, CylinderGeometry, Group, Quaternion,
+  Mesh, MeshStandardMaterial, SphereGeometry, Vector3
+} from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { buildings, feet, lujiazui } from "./shanghai";
 
-// A display-scale landmark, positioned in the same projected grid as Shanghai.
-export function orientalPearl(){
-  const tower=new Group();
-  tower.position.set(.006,0,.011);
-  const silver=new MeshStandardMaterial({color:0xe3dacc,metalness:.25,roughness:.48});
-  const glass=new MeshStandardMaterial({color:0x293a4b,roughness:.28});
-  const ruby=new MeshStandardMaterial({color:0xcc405c,emissive:0x461222,roughness:.27,metalness:.25});
-  const gold=new MeshStandardMaterial({color:0xf3cc8c,emissive:0x654318});
-  const up=new Vector3(0,1,0);
-  function rod(a:Vector3,b:Vector3,r:number,material=silver,top=r){
-    const beam=new Mesh(new CylinderGeometry(top,r,a.distanceTo(b),12),material);
-    beam.position.lerpVectors(a,b,.5);
-    beam.quaternion.setFromUnitVectors(up,b.clone().sub(a).normalize());
-    tower.add(beam);
+export function orientalPearl() {
+  const district = new Group();
+  district.position.set(lujiazui.x, 0, lujiazui.z);
+  const stone: BufferGeometry[] = [];
+  const pearls: BufferGeometry[] = [];
+  const up = new Vector3(0, 1, 0);
+
+  function shaft(y: number, end: number, radius: number, top = radius) {
+    stone.push(new CylinderGeometry(top, radius, end-y, 16).translate(0, (y+end)/2, 0));
   }
-  function shaft(y:number,h:number,r:number,material=silver,top=r){
-    rod(new Vector3(0,y,0),new Vector3(0,y+h,0),r,material,top);
+  function sphere(y: number, radius: number) {
+    pearls.push(new SphereGeometry(radius, 32, 20).translate(0, y, 0));
   }
-  function pearl(y:number,r:number){
-    const ball=new Mesh(new SphereGeometry(r,24,16),ruby);
-    ball.position.y=y;tower.add(ball);
-    shaft(y-r*.14,r*.28,r*1.015,glass);
-    for(const side of [-1,1])shaft(y+side*r*.14,r*.055,r*1.025,gold);
+
+  for (const {x,z} of feet) {
+    const base = new Vector3(x, -.003, z);
+    const tip = new Vector3(x*.28, .104, z*.28);
+    const brace = new CylinderGeometry(.007, .010, base.distanceTo(tip), 12);
+    const rotation = new Quaternion().setFromUnitVectors(up, tip.clone().sub(base).normalize());
+    const centre = base.lerp(tip,.5);
+    stone.push(brace.applyQuaternion(rotation).translate(centre.x,centre.y,centre.z));
+    stone.push(new CylinderGeometry(.005, .007, .281, 12).translate(x*.31, .138, z*.31));
   }
-  shaft(-.008,.03,.108,glass,.096);
-  shaft(.022,.008,.096,gold);
-  for(let i=0;i<3;i++){
-    const a=i*2*Math.PI/3;
-    const point=(r:number,y:number)=>new Vector3(r*Math.cos(a),y,r*Math.sin(a));
-    rod(point(.084,.025),point(.021,.135),.014);
-    rod(point(.018,.024),point(.018,.35),.009);
+  sphere(.099, .046);
+  for (let i=0; i<5; i++) sphere(.151+i*.021, .0105);
+  sphere(.278, .039);
+  // Narrow observation decks and a stepped aerial keep the silhouette legible.
+  for (const [y,r] of [[.099,.046], [.278,.039]]) {
+    shaft(y-.003, y+.003, r*1.02);
   }
-  pearl(.121,.057);
-  for(let i=0;i<5;i++)shaft(.192+i*.023,.012,.032,i%2?glass:silver);
-  pearl(.348,.047);
-  shaft(.38,.085,.017,silver,.01);
-  pearl(.457,.023);
-  shaft(.477,.095,.009,silver,.002);
-  shaft(.565,.012,.003,ruby);
-  // Bake the fixed parts once so the rotating landmark needs only four draws.
-  const parts=tower.children.slice() as Mesh<BufferGeometry,MeshStandardMaterial>[];
-  tower.clear();
-  for(const material of [silver,glass,ruby,gold]){
-    const shapes=parts.filter(part=>part.material===material).map(part=>{
-      part.updateMatrix();
-      return part.geometry.applyMatrix4(part.matrix);
+  shaft(.305, .366, .012, .007);
+  sphere(.366, .019);
+  shaft(.381, .424, .005, .0035);
+  shaft(.424, .462, .0035, .0016);
+
+  for (const [x,z,w,d,h] of buildings) {
+    stone.push(new BoxGeometry(w,h+.002,d).translate(x,h/2-.001,z));
+    if (h>.08) stone.push(new BoxGeometry(w*.72,.009,d*.72).translate(x,h+.004,z));
+  }
+
+  // Batch fixed shapes by finish, using the same vertex-colour shader as the land.
+  function assemble(parts: BufferGeometry[], color: number) {
+    const geometry = mergeGeometries(parts);
+    const colors = new Uint8Array(geometry.getAttribute("position").count*3).fill(255);
+    geometry.setAttribute("color", new BufferAttribute(colors,3,true));
+    const material = new MeshStandardMaterial({
+      color, roughness:.84, metalness:.06, vertexColors:true
     });
-    // Match the terrain's shader variant to avoid compiling a new one on hover.
-    const geometry=mergeGeometries(shapes);
-    const colors=new Uint8Array(geometry.getAttribute("position").count*3).fill(255);
-    geometry.setAttribute("color",new BufferAttribute(colors,3,true));
-    material.vertexColors=true;
-    tower.add(new Mesh(geometry,material));
-    for(const shape of shapes)shape.dispose();
+    district.add(new Mesh(geometry,material));
+    for (const part of parts) part.dispose();
   }
-  return tower;
+  assemble(stone, 0x8499a8);
+  assemble(pearls, 0xf2dfbc);
+  return district;
 }
