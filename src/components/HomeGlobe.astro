@@ -162,7 +162,9 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
   .scene-photo {
     display:block;
     position:relative;
-    aspect-ratio:4/3;
+    aspect-ratio:var(--photo-ratio, 4/3);
+    width:min(100%, calc((100svh - 260px) * var(--photo-ratio, 1.3333)));
+    margin-inline:auto;
     perspective:1400px;
   }
   .print {
@@ -210,7 +212,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     .scene-photo .print { transform:none!important;transition:none!important; }
   }
   .story:has(.scene-photo:focus-visible) .caption strong { text-decoration:underline; text-underline-offset:.2em; }
-  .scene-photo :global(img) { position:absolute;inset:0;width:100%;height:100%;object-fit:cover; }
+  .scene-photo :global(img) { position:absolute;inset:0;width:100%;height:100%;object-fit:contain; }
+  .story[data-portrait] :is(.country-title,.caption,.stops) { justify-content:center; text-align:center; }
   .caption { margin-top:24px; min-height:clamp(27px,2.52vw,44px); }
   .caption strong:empty { display:none; }
   .caption strong:empty + span { font-size:17px;color:#f4eee4; }
@@ -610,6 +613,10 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
   }
   .hero[data-touch-scene] .scene-photo { touch-action:pan-y pinch-zoom;user-select:none;-webkit-touch-callout:none; }
   .hero[data-touch-scene] .print { border-width:3px; }
+  .hero[data-touch-scene] .scene-photo { width:min(100%,calc((100svh - var(--site-header-height,76px) - 130px) * var(--photo-ratio,1.3333))); }
+  @media (orientation:portrait) {
+    .hero[data-touch-scene] .scene-photo { width:min(100%,calc(41svh * var(--photo-ratio,1.3333))); }
+  }
   .hero[data-touch-scene] .scene-photo::before {
     content:"";position:absolute;inset:0;border:3px solid #eee9de;border-radius:5px;
     background:var(--preview) center/cover;opacity:var(--reveal,0);
@@ -1924,15 +1931,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       print.style.setProperty("--light-x", x * 100 + "%");
       print.style.setProperty("--light-y", y * 100 + "%");
     });
-    const australianPostcards = new Map([
-      ["sydney", "sydney"],
-      ["canberra", "canberra"],
-      ["melbourne", "great-ocean-road"],
-      ["great-barrier-reef", "whitehaven"],
-    ]);
-    const sceneSource = city => australianPostcards.has(city.id)
-      ? `/images/postcard-display/${australianPostcards.get(city.id)}.webp`
-      : cardPhotoUrl(city.image.src);
+    const sceneSource = city => cardPhotoUrl(city.image.src) + "?v=20261227";
     function scenePreview(city) {
       const name = decodeURIComponent(cardPhotoUrl(city.image.src).split("/").pop()!);
       return cityCardPreviews[name];
@@ -1957,7 +1956,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       image.src=sceneSource(city);
       const entry={image,ready:false,done:Promise.resolve()};
       entry.done=image.decode().catch(()=>{
-        image.src=city.image.src;
+        image.src=city.image.src + "?v=20261227";
         return image.decode();
       }).then(()=>{entry.ready=true}).catch(()=>{
         if(sceneImages.get(city.id)===entry)sceneImages.delete(city.id);
@@ -2108,7 +2107,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const request = ++sceneRequest;
       currentStop = city.id;
       const english = city.id.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
-      story.querySelector("strong")!.textContent = australianPostcards.get(city.id) === city.id ? "" : english;
+      story.querySelector("strong")!.textContent = english;
       story.querySelector(".caption span")!.textContent = city.title;
       if (animateStop) story.querySelector(".caption")!.animate([
         {opacity:.35,transform:`translateX(${-swipeDirection*6}px)`},
@@ -2121,9 +2120,12 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (!city.image) { print.replaceChildren(); positionStops(); return; }
       const entry=scenePhoto(city,true);
       const image=entry.image;
-      const postcard = australianPostcards.get(city.id);
-      image.alt = postcard ? city.title + "旅行明信片" : city.image.alt;
-      image.style.objectPosition = postcard ? "center" : city.image.position;
+      const ratio = String(city.image.ratio);
+      if (photo.style.getPropertyValue("--photo-ratio") !== ratio) print.replaceChildren();
+      photo.style.setProperty("--photo-ratio",ratio);
+      story.toggleAttribute("data-portrait",city.image.ratio < 1);
+      image.alt = city.image.alt;
+      image.style.objectPosition = city.image.position;
       image.fetchPriority = "high";
       if (entry.ready && swipeDirection) {
         print.replaceChildren(image);
