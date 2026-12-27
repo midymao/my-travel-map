@@ -615,7 +615,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
   .hero[data-touch-scene] .print { border-width:3px; }
   .hero[data-touch-scene] .scene-photo { width:min(100%,calc((100svh - var(--site-header-height,76px) - 130px) * var(--photo-ratio,1.3333))); }
   @media (orientation:portrait) {
-    .hero[data-touch-scene] .scene-photo { width:min(100%,calc(41svh * var(--photo-ratio,1.3333))); }
+    .hero[data-touch-scene] .scene-photo { width:min(100%,calc(37svh * var(--photo-ratio,1.3333))); }
+    .hero[data-touch-scene] .story[data-portrait] .country-title { text-shadow:0 1px 4px #000,0 0 12px #0009; }
   }
   .hero[data-touch-scene] .scene-photo::before {
     content:"";position:absolute;inset:0;border:3px solid #eee9de;border-radius:5px;
