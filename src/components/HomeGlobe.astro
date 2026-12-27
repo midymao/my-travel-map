@@ -223,6 +223,32 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
   .stops :global(button::after) { content:"";display:block;width:21px;height:2px;background:#626975;transition:width .35s,background .35s; }
   .stops :global(button[aria-pressed=true]::after) { width:46px;background:white; }
   .stops :global(button:hover::after) { background:#bfe3ff; }
+  @media (min-width:960px) and (pointer:fine) {
+    /* Keep the photo slot and every click target stable across orientations. */
+    .hero:not([data-touch-scene]) .story:not([data-single]) {
+      --slot-height:min(33vw,637.5px,calc(100svh - var(--site-header-height,76px) - 204px));
+      display:grid;
+      grid-template-columns:minmax(0,1fr);
+      grid-template-rows:auto var(--slot-height) auto auto;
+    }
+    .story:not([data-single]) .scene-photo {
+      align-self:center;
+      width:min(100%,calc(var(--slot-height) * var(--photo-ratio,1.3333)));
+    }
+    .story:not([data-single]) :is(.country-title,.caption,.stops) {
+      justify-content:center;
+      text-align:center;
+      margin-inline:0;
+    }
+    .story:not([data-single]) .stops { justify-self:center; width:max-content; }
+    .story:not([data-single]) .stops :global(button) {
+      display:grid;
+      place-items:center;
+      width:48px;
+      padding-inline:0;
+    }
+    .story:not([data-single]) .stops :global(button[aria-pressed=true]::after) { width:40px; }
+  }
   .route { position:absolute;inset:0;width:100%;height:100%;overflow:visible; }
   .route path { stroke:#d4efff;stroke-width:1;fill:none;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .25s; }
   .hero[data-country-scene] .route path { stroke-dashoffset:0;transition:stroke-dashoffset .7s 1.15s ease; }
