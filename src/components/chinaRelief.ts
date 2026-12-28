@@ -197,6 +197,7 @@ export async function mountAtlas(screen: MediaQueryList) {
   const nodes=new Map<string,Tile>();
   const moving=new Set<Tile>();
   let lifted:Tile|undefined;
+  let firstLift=true;
   let current="", pinned="410000";
   const anchors=new Map<string,{x:number;y:number}>();
   let liftX=0,liftY=0,origin={x:0,y:0},target={x:0,y:0};
@@ -303,7 +304,11 @@ export async function mountAtlas(screen: MediaQueryList) {
     // Start the lift with the vector face while the relief images load.
     loadRelief(tile);
     lifted=tile;
-    if(!previous)tile.rise=1;
+    // Only the initial map pose starts raised. A cleared map has no previous tile either.
+    if(firstLift){
+      tile.rise=1;
+      firstLift=false;
+    }
     if(baked && !tile.socket){
       tile.socket=document.createElementNS(namespace,"use");
       tile.socket.setAttribute("href","#land-"+tile.region.code);
