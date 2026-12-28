@@ -80,7 +80,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     aside.classList.toggle("directory",open);
     title.setAttribute("aria-expanded",String(open));
     nav.inert=mobile.matches && !open;
-    tilt.show(!!piece && mobile.matches && !panel.inert && !open);
+    tilt.show(!!current && !!piece && mobile.matches && !panel.inert && !open);
   }
   function adapt(){
     title.disabled=!mobile.matches;
@@ -161,7 +161,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     },250);
   }
   function updatePiece(){
-    tilt.show(!!piece && mobile.matches && !panel.inert && !aside.classList.contains("directory"));
+    tilt.show(!!current && !!piece && mobile.matches && !panel.inert && !aside.classList.contains("directory"));
     if(!current || !screen.matches || panel.inert){
       piece?.show(false);
       return;
@@ -292,13 +292,14 @@ export async function mountAtlas(screen: MediaQueryList) {
     frameTime=performance.now();
     stepLift(frameTime);
   }
-  async function lift(tile:Tile,previous?:Tile){
+  async function lift(tile:Tile|undefined,previous?:Tile){
     const request=++liftRequest;
     lineFrom=origin;
     lineTime=previous?0:215;
     if(lifted)moving.add(lifted);
     lifted=undefined;
     animateLift();
+    if(!tile)return;
     // Normal and sunlit faces are distinct SVG images. Keep the baked
     // terrain visible until both can paint, even on a cold connection.
     const images=loadRelief(tile);
@@ -336,12 +337,20 @@ export async function mountAtlas(screen: MediaQueryList) {
       plate.removeAttribute("data-still");
     }
     const previous=nodes.get(current);
-    const tile=nodes.get(code)!;
-    const {region,face,dot,button}=tile;
+    const tile=nodes.get(code);
     previous?.face.classList.remove("selected");
     previous?.dot.classList.remove("selected");
     previous?.button.setAttribute("aria-pressed","false");
     current=code;
+    plate.style.visibility=leader.style.visibility=bar.style.visibility=tile?"":"hidden";
+    if(!tile){
+      title.querySelector("strong")!.textContent="China";
+      title.querySelector("span")!.textContent="选择省份";
+      updatePiece();
+      void lift(undefined,previous);
+      return;
+    }
+    const {region,face,dot,button}=tile;
     bar.style.setProperty("--step",900*atlas.lit.indexOf(code)/(atlas.lit.length-1)+"%");
     faces.append(face);
     face.classList.add("selected"); dot.classList.add("selected");
@@ -377,7 +386,7 @@ export async function mountAtlas(screen: MediaQueryList) {
       tile.face.classList.remove("hovered");
       tile.dot.classList.remove("hovered");
     });
-    el.addEventListener("click",()=>{pinned=code;select(code);directory(false)});
+    el.addEventListener("click",event=>{event.stopPropagation();pinned=code;select(code);directory(false)});
   }
   for (const region of atlas.regions){
     if(baked && !atlas.lit.includes(region.code))continue;
@@ -615,7 +624,8 @@ export async function mountAtlas(screen: MediaQueryList) {
   back.onclick=leave;
   function nextRegion(step:number){
     const codes=atlas.lit;
-    pinned=codes[(codes.indexOf(current)+step+codes.length)%codes.length];
+    const index=current?codes.indexOf(current):(step>0?-1:0);
+    pinned=codes[(index+step+codes.length)%codes.length];
     select(pinned);
   }
   panel.querySelector<HTMLButtonElement>(".prev")!.onclick=()=>nextRegion(-1);
@@ -668,6 +678,11 @@ export async function mountAtlas(screen: MediaQueryList) {
       (panel.inert?globe:panel).animate([{translate:"0 0"},{translate:`0 ${Math.sign(dy)*6}px`,offset:.28},{translate:"0 0"}],{duration:260,easing:"ease-out"});
     }
   },{passive:false});
+  panel.addEventListener("click",event=>{
+    if(panel.inert || transition || (event.target as Element).closest("button,nav,.plate,.switch"))return;
+    pinned="";
+    select(pinned);
+  });
   svg.addEventListener("click",event=>{
     if(!mobile.matches)return;
     const matrix=svg.getScreenCTM();
