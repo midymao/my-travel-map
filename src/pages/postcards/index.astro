@@ -67,7 +67,7 @@ const first = postcards[0];
             <label class="field">邮箱 · Email
               <input name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required aria-describedby="email-error" />
             </label>
-            <small>仅用于寄送 · Used only for delivery</small>
+            <small>仅此处需要邮箱，Midy 会亲自回信 · Midy will reply by email</small>
             <small id="email-error" role="status"></small>
             <label class="field">想说的话（选填） · A note (optional)
               <textarea name="note" rows="3" maxlength="800"></textarea>
@@ -84,10 +84,10 @@ const first = postcards[0];
             </label>
             <label class="consent">
               <input type="checkbox" name="publish" disabled />
-              <span>审核后公开 · Share after review <small>署名与内容所有人可见 · Visible to everyone</small></span>
+              <span>审核后公开 · Share after review <small>默认仅站长可见。公开后可在墙上查看回复。<br/>Private by default. See public replies on the wall.</small></span>
             </label>
           </section>
-          <button class="send" type="submit" disabled>寄给我 · Send it to me</button>
+          <button class="send" type="submit" disabled>申请明信片 · Request a postcard</button>
           <p class="status" id="form-status" role="status"></p>
           <noscript><p>开启 JavaScript 后即可提交明信片和查看看板。</p></noscript>
         </form>
@@ -147,7 +147,7 @@ const first = postcards[0];
       fields.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")
         .forEach((field) => { field.disabled = fields.hidden; });
     }
-    send.textContent = kind === "request" ? "寄给我 · Send it to me" : "寄出 · Post it";
+    send.textContent = kind === "request" ? "申请明信片 · Request a postcard" : "寄出 · Post it";
     validate();
   }
   modes.forEach((mode) => mode.addEventListener("change", updateMode));
@@ -177,7 +177,13 @@ const first = postcards[0];
           {transform:"none",opacity:1},{transform:"translate(12%, -36px) rotate(5deg) scale(.68)",opacity:0}
         ],{duration:360,easing:"ease-in"}).finished;
       }
-      status.textContent = publish ? "已寄出 Posted · 审核后上墙 · Awaiting review" : "已寄出 Posted";
+      if (kind === "request") {
+        status.textContent = "申请已收到。Midy 会亲自写好后寄到你的邮箱。 · Midy will email your postcard.";
+      } else {
+        status.textContent = publish
+          ? "已寄出，审核后上墙。可在明信片墙查看回复。 · Awaiting review"
+          : "已寄出，仅站长可见。 · Sent privately to Midy";
+      }
       form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(`#${kind}-fields input:not([type=checkbox]), #${kind}-fields textarea`)
         .forEach((field) => { field.value = ""; });
       if (kind === "message") form.querySelector<HTMLInputElement>('input[name="publish"]')!.checked = false;

@@ -10,7 +10,7 @@ import { send163Mail } from "../src/postcard-smtp.mjs";
 const origin = "https://travel.example";
 const token = "local-test-admin-token";
 
-function setup(t, sendMail = async () => {}) {
+function setup(t, sendMail = async () => {}, context) {
   const worker = createPostcardWorker(sendMail);
   const sqlite = new DatabaseSync(":memory:");
   t.after(() => sqlite.close());
@@ -54,8 +54,48 @@ function setup(t, sendMail = async () => {}) {
       ...(admin && { Authorization: `Bearer ${token}` }),
     },
     body: body && JSON.stringify(body),
-  }), env);
+  }), env, context);
 }
+
+test("new submissions notify the owner once without sharing visitor details", async (t) => {
+  const pending = [];
+  const mail = t.mock.fn(async () => {});
+  const api = setup(t, mail, { waitUntil: task => pending.push(task) });
+  const body = {
+    id: randomUUID(), kind: "request", cover: postcards[0].id,
+    email: "visitor@example.com", note: "private note",
+  };
+  await api("", body);
+  await api("", body);
+  await Promise.all(pending);
+  assert.equal(mail.mock.callCount(), 1);
+  const [notice] = mail.mock.calls[0].arguments;
+  assert.equal(notice.to, "midymao@163.com");
+  assert.ok(notice.text.includes("/postcards/inbox/"));
+  assert.doesNotMatch(JSON.stringify(notice), /visitor@example.com|private note/);
+});
+
+test("inbox counts include other categories and rejected replies can be edited", async (t) => {
+  const send = t.mock.fn(async () => {
+    if (send.mock.callCount() === 0) throw new Error("rejected");
+  });
+  const api = setup(t, send);
+  const id = randomUUID();
+  const cover = postcards[0].id;
+  await api("", { id, kind: "request", cover, email: "visitor@example.com" });
+  await api("", { id: randomUUID(), kind: "message", cover, message: "hello", publish: true });
+  const inbox = async filter => (await api("/inbox?filter=" + filter, undefined, true)).json();
+  const before = await inbox("reply");
+  assert.equal(before.items.length, 1);
+  assert.equal(before.counts.todo, 2);
+  assert.equal(before.counts.review, 1);
+  const reply = text => api(`/inbox/${id}/reply`, { reply: text }, true);
+  assert.equal((await (await reply("first")).json()).retryable, true);
+  assert.equal((await reply("edited")).status, 200);
+  const done = await inbox("done");
+  assert.equal(done.items[0].reply, "edited");
+  assert.equal(done.counts.todo, 1);
+});
 
 test("board displays only approved visitor postcards and never exposes applicant emails", async (t) => {
   const api = setup(t);
@@ -131,7 +171,9 @@ test("unconfirmed SMTP acceptance blocks retries until delivery is checked", asy
   const api = setup(t, send);
   const id = randomUUID();
   await api("", { id, kind: "request", cover: postcards[0].id, email: "visitor@example.com" });
-  assert.equal((await api(`/inbox/${id}/reply`, { reply: "你好" }, true)).status, 502);
-  assert.equal((await api(`/inbox/${id}/reply`, { reply: "你好" }, true)).status, 409);
+  const failed = await api(`/inbox/${id}/reply`, { reply: "你好" }, true);
+  assert.equal(failed.status, 502);
+  assert.equal((await failed.json()).retryable, false);
+  assert.equal((await api(`/inbox/${id}/reply`, { reply: "修改后的回信" }, true)).status, 409);
   assert.equal(send.mock.callCount(), 1);
 });

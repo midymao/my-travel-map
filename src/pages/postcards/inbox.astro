@@ -9,6 +9,14 @@ import Base from "../../layouts/Base.astro";
     <label>管理密钥 <input name="token" type="password" required autocomplete="off" /></label>
     <button type="submit">打开收件箱</button>
   </form>
+  <nav id="filters" hidden aria-label="收件箱分类">
+    <button data-filter="todo" aria-pressed="true">待处理</button>
+    <button data-filter="reply">待回信</button>
+    <button data-filter="review">待审核</button>
+    <button data-filter="private">私人来信</button>
+    <button data-filter="done">已处理</button>
+    <button data-filter="all">全部</button>
+  </nav>
   <p id="inbox-status" role="status"></p>
   <div id="inbox-items"></div>
   <button type="button" id="inbox-more" hidden>加载更多</button>
@@ -28,6 +36,40 @@ import Base from "../../layouts/Base.astro";
   };
   let token = "";
   let next = "";
+  let filter = "todo";
+  const filters = document.querySelector<HTMLElement>("#filters")!;
+  const buttons = filters.querySelectorAll<HTMLButtonElement>("button");
+  const drafts = new Map<string, string>();
+  const counts: Record<string, number> = {};
+
+  function showCounts() {
+    buttons.forEach(button => {
+      const key = button.dataset.filter!;
+      button.setAttribute("aria-pressed", String(key === filter));
+      button.textContent = button.dataset.label + " " + counts[key];
+    });
+  }
+
+  function moveCount(from: string, to: string) {
+    if (from === "review" || from === "reply") counts.todo--;
+    counts[from]--;
+    counts[to]++;
+    showCounts();
+  }
+
+  function restoreDraft(id: string, field: HTMLTextAreaElement) {
+    field.value = drafts.get(id) ?? field.value;
+    field.oninput = () => drafts.set(id, field.value);
+  }
+
+  buttons.forEach(button => {
+    button.dataset.label = button.textContent!;
+    button.onclick = () => {
+      filter = button.dataset.filter!;
+      showCounts();
+      void load(true);
+    };
+  });
 
   function render(item: Entry) {
     const article = renderPostcard(item);
@@ -51,7 +93,7 @@ import Base from "../../layouts/Base.astro";
       reply.rows = 4;
       reply.maxLength = 1500;
       reply.value = item.reply ?? "";
-      reply.readOnly = Boolean(item.reply);
+      if (item.send_state === "ready") restoreDraft(item.id, reply);
       label.append(reply);
       action.textContent = "寄出回信";
       action.addEventListener("click", async () => {
@@ -65,17 +107,22 @@ import Base from "../../layouts/Base.astro";
         feedback.textContent = "正在寄送…";
         try {
           await postcardApi(`/inbox/${item.id}/reply`, { reply: reply.value }, token);
+          drafts.delete(item.id);
+          moveCount("reply", "done");
           detail.textContent = `已寄出 · ${item.email}`;
           feedback.textContent = "邮件服务已接收这封回信。";
           action.remove();
         } catch (error) {
           feedback.textContent = (error as Error).message;
-          reply.readOnly = Boolean(item.reply);
-          action.disabled = false;
+          const canRetry = (error as Error & { retryable?: boolean }).retryable;
+          reply.readOnly = canRetry !== true;
+          action.disabled = canRetry !== true;
+          if (canRetry === undefined) feedback.textContent += " 请刷新收件箱确认状态。";
         }
       });
       article.append(label, action, feedback);
       if (item.send_state === "sending" || item.send_state === "uncertain") {
+        detail.textContent = "投递待确认 · " + item.email;
         action.disabled = true;
         reply.readOnly = true;
         feedback.textContent = "发送中或投递结果待确认，请先核查邮箱。";
@@ -89,12 +136,16 @@ import Base from "../../layouts/Base.astro";
         reply.placeholder = "站长公开回复";
         reply.maxLength = 1500;
         reply.value = item.reply ?? "";
+        restoreDraft(item.id, reply);
         const save = document.createElement("button");
         save.textContent = "保存公开回复";
         save.onclick = async () => {
           save.disabled = true;
           try {
-            await postcardApi(`/inbox/${item.id}/wall-reply`,{reply:reply.value},token);
+            const content = reply.value;
+            await postcardApi(`/inbox/${item.id}/wall-reply`, { reply: content }, token);
+            item.reply = content;
+            if (content === reply.value) drafts.delete(item.id);
             feedback.textContent = "回复已上墙。";
           } catch(error) { feedback.textContent = (error as Error).message; }
           finally { save.disabled = false; }
@@ -109,6 +160,7 @@ import Base from "../../layouts/Base.astro";
           try {
             const visibility = publish ? "public" : "private";
             await postcardApi(`/inbox/${item.id}/visibility`, { visibility }, token);
+            moveCount(publish ? "review" : "done", publish ? "done" : "private");
             article.replaceWith(render({ ...item, visibility }));
           } catch (error) {
             feedback.textContent = (error as Error).message;
@@ -124,29 +176,42 @@ import Base from "../../layouts/Base.astro";
   async function load(reset = false) {
     unlock.disabled = true;
     more.disabled = true;
+    buttons.forEach(button => { button.disabled = true; });
     if (reset) {
-      token = password.value.trim();
       next = "";
       more.hidden = true;
       items.replaceChildren();
     }
     status.textContent = "正在读取收件箱…";
     try {
-      const data = await postcardApi(`/inbox?before=${encodeURIComponent(next)}`, undefined, token);
+      const params = new URLSearchParams({ filter, before: next });
+      const data = await postcardApi("/inbox?" + params, undefined, token);
+      Object.assign(counts, data.counts);
+      showCounts();
+      filters.hidden = false;
+      password.required = false;
+      unlock.textContent = "刷新收件箱";
       password.value = "";
       data.items.forEach((item: Entry) => items.append(render(item)));
       next = data.next ?? "";
       more.hidden = !next;
-      status.textContent = items.childElementCount ? "" : "收件箱暂时为空。";
+      status.textContent = items.childElementCount ? "" : "这个分类暂时没有来信。";
     } catch (error) {
       status.textContent = (error as Error).message;
     } finally {
       unlock.disabled = false;
       more.disabled = false;
+      buttons.forEach(button => { button.disabled = false; });
     }
   }
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (password.value.trim() && password.value.trim() !== token) {
+      token = password.value.trim();
+      drafts.clear();
+      filter = "todo";
+      filters.hidden = true;
+    }
     void load(true);
   });
   more.addEventListener("click", () => void load());
@@ -154,6 +219,8 @@ import Base from "../../layouts/Base.astro";
 
 <style>
   form { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; }
+  #filters:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+  #filters button[aria-pressed="true"] { background: #85402c; border-color: #cc9171; }
   button, input, :global(#inbox-items textarea) { font: inherit; padding: 0.55rem; border-radius: 0.35rem; color: inherit; border: 1px solid #5c5248; background: #29221c; }
   button, :global(#inbox-items button) { cursor: pointer; }
   #inbox-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 1rem; margin-bottom: 1rem; align-items: start; }

@@ -14,7 +14,7 @@ export async function postcardApi(path, payload, token) {
     if (response.headers.get("content-type")?.includes("application/json")) {
       const data = await response.json();
       if (response.ok) return data;
-      throw new Error(data.error);
+      throw Object.assign(new Error(data.error), { retryable: data.retryable });
     }
   } catch (error) {
     if (response) throw error;

@@ -1,4 +1,4 @@
-const sender = "midymao@163.com";
+export const sender = "midymao@163.com";
 const base64 = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 const wrapped = (text) => base64(text).match(/.{1,76}/g).join("\r\n");
 const subjectHeader = (text) => Array.from(text).join("").match(/.{1,10}/gu)
@@ -20,6 +20,8 @@ export async function send163Mail(mail, password, connectSocket) {
   const encoder = new TextEncoder();
   let buffer = "";
   let uncertain = false;
+  let stage = "连接";
+  let rejection;
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => {
@@ -39,13 +41,16 @@ export async function send163Mail(mail, password, connectSocket) {
       const end = buffer.indexOf("\r\n");
       const line = buffer.slice(0, end);
       buffer = buffer.slice(end + 2);
-      const match = /^(\d{3})([ -])/.exec(line);
+      const match = /^(\d{3})([ -]|$)/.exec(line);
       if (!match || (code && code !== match[1])) throw new Error("Invalid SMTP response");
       code = match[1];
-      if (match[2] === " ") {
+      if (match[2] !== "-") {
         if (Number(code) !== expected) {
           // An explicit rejection after DATA means the server did not accept the message.
-          if (expected === 250 && uncertain) uncertain = false;
+          if (/^[45]/.test(code)) {
+            uncertain = false;
+            rejection = code;
+          }
           throw new Error("SMTP command rejected");
         }
         return;
@@ -59,13 +64,19 @@ export async function send163Mail(mail, password, connectSocket) {
   }
   async function deliver() {
     await socket.opened;
+    stage = "服务器问候";
     await response(220);
+    stage = "握手";
     await command("EHLO postcard.local", 250);
+    stage = "登录认证";
     await command("AUTH LOGIN", 334);
     await command(base64(sender), 334);
-    await command(base64(password), 235);
+    await command(base64(password.trim()), 235);
+    stage = "发件人验证";
     await command(`MAIL FROM:<${sender}>`, 250);
+    stage = "收件人验证";
     await command(`RCPT TO:<${mail.to}>`, 250);
+    stage = "提交邮件";
     await command("DATA", 354);
     const boundary = `postcard_${mail.id}`;
     const mime = [
@@ -90,8 +101,11 @@ export async function send163Mail(mail, password, connectSocket) {
   }
   try {
     await Promise.race([deliver(), timeout]);
-  } catch {
+  } catch (cause) {
     const error = new Error(uncertain ? "SMTP delivery unconfirmed" : "SMTP delivery failed");
+    // Only expose the stage and numeric code, never the server response.
+    const reason = cause?.message === "SMTP timeout" ? "超时" : "通信失败";
+    error.smtpDiagnostic = stage + "阶段" + (rejection ? "被拒绝（SMTP " + rejection + "）" : reason);
     error.uncertain = uncertain;
     throw error;
   } finally {

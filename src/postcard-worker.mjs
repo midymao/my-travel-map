@@ -1,5 +1,5 @@
 import { postcards } from "./data/postcards.mjs";
-import { send163Mail } from "./postcard-smtp.mjs";
+import { send163Mail, sender } from "./postcard-smtp.mjs";
 
 const covers = new Map(postcards.map((cover) => [cover.id, cover]));
 const json = (data, status = 200) => Response.json(data, {
@@ -46,7 +46,7 @@ async function isAdmin(request, secret) {
   return crypto.subtle.timingSafeEqual(supplied, expected);
 }
 
-async function submit(request, env, body) {
+async function submit(request, env, body, notify) {
   const { kind, cover, id } = body;
   if (!covers.has(cover) || typeof id !== "string" || !uuid.test(id) ||
       !["request", "message"].includes(kind)) return fail("请选择一张明信片。", 400);
@@ -76,11 +76,36 @@ async function submit(request, env, body) {
       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`)
       .bind(id, cover, kind, email, name, message, visibility, new Date().toISOString()),
   ]);
-  if (!saved.meta.changes && !await db.prepare("SELECT id FROM postcards WHERE id = ?").bind(id).first()) {
-    return fail("提交次数过多，请稍后再试。", 429);
+  if (!saved.meta.changes) {
+    if (!await db.prepare("SELECT id FROM postcards WHERE id = ?").bind(id).first()) {
+      return fail("提交次数过多，请稍后再试。", 429);
+    }
+    return json({ ok: true });
   }
+  notify(id, kind === "request" ? "索取申请" : visibility === "pending" ? "待审核明信片" : "私人来信");
   return json({ ok: true }, 201);
 }
+
+async function notifyOwner(env, sendMail, id, type) {
+  const inbox = new URL("/postcards/inbox/", env.POSTCARD_SITE_URL);
+  if (inbox.protocol !== "https:") return;
+  await sendMail({
+    id: "notice-" + id,
+    to: sender,
+    subject: "Midy's Adventure · 新" + type,
+    text: "收到一份" + type + "。打开站长收件箱：" + inbox.href,
+    html: `<p>收到一份${type}。</p><a href="${html(inbox.href)}">打开站长收件箱</a>`,
+  }, env.SMTP_PASSWORD);
+}
+
+const inboxFilters = {
+  todo: "(kind = 'request' AND replied_at IS NULL OR visibility = 'pending')",
+  reply: "kind = 'request' AND replied_at IS NULL",
+  review: "visibility = 'pending'",
+  private: "kind = 'message' AND visibility = 'private'",
+  done: "(replied_at IS NOT NULL OR visibility = 'public')",
+  all: "1",
+};
 
 async function list(db, url, admin) {
   const before = url.searchParams.get("before");
@@ -89,6 +114,15 @@ async function list(db, url, admin) {
   const filters = admin ? [] : ["visibility = 'public'"];
   let args = [];
   const size = admin ? 24 : 16;
+  let counts;
+  if (admin) {
+    const filter = url.searchParams.get("filter") || "all";
+    if (!Object.hasOwn(inboxFilters, filter)) return fail("无效的收件箱分类。", 400);
+    filters.push(inboxFilters[filter]);
+    const totals = Object.entries(inboxFilters).map(([key, condition]) =>
+      `COUNT(CASE WHEN ${condition} THEN 1 END) AS "${key}"`);
+    counts = await db.prepare(`SELECT ${totals.join(", ")} FROM postcards`).bind().first();
+  }
   if (!admin && url.searchParams.get("city")) {
     filters.push("cover = ?");
     args.push(url.searchParams.get("city"));
@@ -106,7 +140,7 @@ async function list(db, url, admin) {
     ORDER BY created_at DESC, id DESC LIMIT ${size + 1}`).bind(...args).all();
   const items = results.slice(0, size);
   const last = items.at(-1);
-  return json({ items, next: results.length > size ? `${last.created_at}|${last.id}` : null });
+  return json({ items, counts, next: results.length > size ? `${last.created_at}|${last.id}` : null });
 }
 
 async function replyToRequest(env, id, body, sendMail) {
@@ -127,27 +161,33 @@ async function replyToRequest(env, id, body, sendMail) {
     return fail("这封回信正在发送或投递结果待确认，请先核查邮箱，避免重复寄送。", 409);
   }
   // Claim the request atomically before contacting SMTP.
-  const saved = await db.prepare(`UPDATE postcards SET reply = COALESCE(reply, ?)
-    WHERE id = ? RETURNING reply`).bind(reply, id).first();
-  if (saved.reply !== reply) return fail("请用已保存的回信重试，避免重复寄送。", 409);
   const image = new URL(cover.image, coverUrl).href;
-  const claimed = await db.prepare(`UPDATE postcards SET send_state = 'sending'
-    WHERE id = ? AND send_state = 'ready' AND replied_at IS NULL RETURNING id`).bind(id).first();
+  const greeting = `你好，你在 Midy's Adventure 选了「${cover.title}」这张明信片。这是我写给你的回信。`;
+  const claimed = await db.prepare(`UPDATE postcards SET send_state = 'sending', reply = ?
+    WHERE id = ? AND send_state = 'ready' AND replied_at IS NULL RETURNING id`).bind(reply, id).first();
   if (!claimed) return fail("这封回信正在处理，请刷新收件箱。", 409);
   try {
     await sendMail({
       id,
       to: item.email,
-      subject: `来自 Midy's Adventure 的明信片 · ${cover.title}`,
-      text: `${reply}\n\n${cover.title} · ${image}`,
-      html: `<img width="560" style="width:100%;max-width:560px;height:auto" src="${html(image)}" alt="${html(cover.title)}"><p style="white-space:pre-wrap">${html(reply)}</p><p><a href="${html(image)}">查看明信片封面</a></p>`,
+      subject: `你选的${cover.title}明信片 · Midy 的回信`,
+      text: `${greeting}\n\n${reply}\n\nMidy\n\n明信片封面：${image}`,
+      html: [
+        `<p>${html(greeting)}</p>`,
+        `<p style="white-space:pre-wrap">${html(reply)}</p>`,
+        "<p>Midy</p>",
+        `<img width="560" style="width:100%;max-width:560px;height:auto" src="${html(image)}" alt="${html(cover.title)}明信片封面">`,
+      ].join(""),
     }, env.SMTP_PASSWORD);
   } catch (error) {
     await db.prepare("UPDATE postcards SET send_state = ? WHERE id = ?")
       .bind(error.uncertain ? "uncertain" : "ready", id).run();
-    return fail(error.uncertain
-      ? "投递结果待确认，请先核查邮箱。系统已暂停重发，避免重复寄送。"
-      : "163 邮箱发信失败。请检查 SMTP 服务和授权码，然后用已保存的回信重试。", 502);
+    return json({
+      error: error.uncertain
+        ? "投递结果待确认，请先核查邮箱。系统已暂停重发，避免重复寄送。"
+        : `163 邮箱发信失败，${error.smtpDiagnostic || "邮件服务初始化失败"}。回信已保存，可修改后重试。`,
+      retryable: !error.uncertain,
+    }, 502);
   }
   await db.prepare("UPDATE postcards SET replied_at = ?, send_state = 'sent' WHERE id = ?")
     .bind(new Date().toISOString(), id).run();
@@ -156,7 +196,7 @@ async function replyToRequest(env, id, body, sendMail) {
 
 export function createPostcardWorker(sendMail = send163Mail) {
 return {
-  async fetch(request, env) {
+  async fetch(request, env, context) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path !== "/api/postcards" && !path.startsWith("/api/postcards/")) return env.ASSETS.fetch(request);
@@ -173,7 +213,14 @@ return {
         if (request.headers.get("origin") !== url.origin) return fail("请在本站提交。", 403);
         const body = await readBody(request);
         if (!body) return fail("提交内容无效或过长。", 400);
-        if (path === "/api/postcards") return await submit(request, env, body);
+        if (path === "/api/postcards") {
+          return await submit(request, env, body, (id, type) => {
+            if (!context?.waitUntil || !env.SMTP_PASSWORD || !env.POSTCARD_SITE_URL) return;
+            context.waitUntil(notifyOwner(env, sendMail, id, type).catch(() => {
+              console.warn("Postcard notification failed");
+            }));
+          });
+        }
         const stamp = path.match(/^\/api\/postcards\/board\/([0-9a-f-]{36})\/stamp$/i);
         if (stamp) {
           const visitor = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.POSTCARD_ADMIN_TOKEN + "/stamp/" + (request.headers.get("cf-connecting-ip") ?? "local")));
