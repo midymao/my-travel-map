@@ -4,15 +4,6 @@ import ResidenceScene from "./ResidenceScene.astro";
 
 const menus = [
   {
-    id: "yearly",
-    label: "Yearly",
-    description: "年度目录",
-    links: [2023, 2024, 2025, 2026].map((year) => ({
-      name: String(year),
-      href: `/yearly/${year}/`,
-    })),
-  },
-  {
     id: "residence",
     label: "Residence",
     description: "居住地区目录",
@@ -51,9 +42,15 @@ const menus = [
       <span class="brand-title">Midy's Adventure</span>
     </a>
     <div class="header-actions">
-      <a class="menu-toggle postcard-link" href="/postcards/" aria-current={Astro.url.pathname === "/postcards/" ? "page" : undefined}><svg width="16" height="13" viewBox="0 0 20 16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="2"/><path d="M11 4v8m2-7h3m-3 3h3"/></svg> Postcards</a>
+      <a class="menu-toggle postcard-link" href="/postcards/" aria-label="Postcards，明信片" title="Postcards" aria-current={Astro.url.pathname === "/postcards/" ? "page" : undefined}>
+        <svg viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="2"/><path d="M11 4v8m2-7h3m-3 3h3"/></svg>
+      </a>
       {menus.map((menu) => (
-        <button class="menu-toggle" type="button" aria-haspopup="dialog" aria-controls={`${menu.id}-menu`} aria-expanded="false">{menu.label}</button>
+        <button class="menu-toggle" type="button" aria-label={`${menu.label}，居住地`} title={menu.label} aria-haspopup="dialog" aria-controls={`${menu.id}-menu`} aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m3 10 9-7 9 7M5 8.5V21h14V8.5M9.5 21v-7h5v7" />
+          </svg>
+        </button>
       ))}
     </div>
   </nav>
@@ -129,7 +126,7 @@ const menus = [
       shade.hidden = false;
       shade.classList.remove("is-closing");
       drawer.classList.toggle("is-switching", switching);
-      // A non-modal dialog keeps both header buttons available above the shade.
+      // A non-modal dialog keeps the header navigation above the shade.
       drawer.show();
       toggle.setAttribute("aria-expanded", "true");
     });
@@ -340,7 +337,6 @@ const menus = [
     letter-spacing: 0.015em;
     transition: color 220ms ease, background 220ms ease;
   }
-  #yearly-menu .menu-links a { font-size: 1.5rem; letter-spacing: 0.075em; font-variant-numeric: tabular-nums; }
   .menu-links a:is(:hover, :focus-visible) { color: #fff; background: rgba(255, 255, 255, 0.035); }
   .menu-links a[aria-current="page"] { color: #fff; background: rgba(255, 255, 255, 0.045); }
   .menu-links a:active { background: rgba(255, 255, 255, 0.02); }
@@ -386,9 +382,8 @@ const menus = [
       color: white; background: rgba(255,255,255,.11);
     }
   }
-  @media (pointer: coarse) and (max-width: 350px) {
-    .postcard-link svg { display: none; }
-  }
+  .header-actions .menu-toggle { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; }
+  .header-actions .menu-toggle > svg { display: block; width: 24px; height: 24px; flex: 0 0 auto; }
   @media (prefers-reduced-motion: reduce) {
     .nav-drawer[open], .drawer-shade { animation: none; }
     .menu-toggle, .drawer-close, .menu-links a { transition: none; }
