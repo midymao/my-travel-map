@@ -87,17 +87,12 @@ export async function send163Mail(mail, password, connectSocket) {
       `Date: ${new Date().toUTCString()}`,
       `Message-ID: <postcard.${mail.id}@163.com>`,
       "MIME-Version: 1.0",
-      ...(mail.html ? [
-        `Content-Type: multipart/alternative; boundary="${boundary}"`,
-        "", `--${boundary}`, "Content-Type: text/plain; charset=UTF-8",
-        "Content-Transfer-Encoding: base64", "", wrapped(mail.text),
-        `--${boundary}`, "Content-Type: text/html; charset=UTF-8",
-        "Content-Transfer-Encoding: base64", "", wrapped(mail.html),
-        `--${boundary}--`, "",
-      ] : [
-        "Content-Type: text/plain; charset=UTF-8",
-        "Content-Transfer-Encoding: base64", "", wrapped(mail.text), "",
-      ]),
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      "", `--${boundary}`, "Content-Type: text/plain; charset=UTF-8",
+      "Content-Transfer-Encoding: base64", "", wrapped(mail.text),
+      `--${boundary}`, "Content-Type: text/html; charset=UTF-8",
+      "Content-Transfer-Encoding: base64", "", wrapped(mail.html),
+      `--${boundary}--`, "",
     ].join("\r\n");
     uncertain = true;
     await writer.write(encoder.encode(mime.replace(/^\./gm, "..") + "\r\n.\r\n"));
