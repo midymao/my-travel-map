@@ -197,7 +197,6 @@ export async function mountAtlas(screen: MediaQueryList) {
   const nodes=new Map<string,Tile>();
   const moving=new Set<Tile>();
   let lifted:Tile|undefined;
-  let liftRequest=0;
   let current="", pinned="410000";
   const anchors=new Map<string,{x:number;y:number}>();
   let liftX=0,liftY=0,origin={x:0,y:0},target={x:0,y:0};
@@ -292,32 +291,17 @@ export async function mountAtlas(screen: MediaQueryList) {
     frameTime=performance.now();
     stepLift(frameTime);
   }
-  async function lift(tile:Tile|undefined,previous?:Tile){
-    const request=++liftRequest;
+  function lift(tile:Tile|undefined,previous?:Tile){
     lineFrom=origin;
     lineTime=previous?0:215;
     if(lifted)moving.add(lifted);
     lifted=undefined;
-    animateLift();
-    if(!tile)return;
-    // Normal and sunlit faces are distinct SVG images. Keep the baked
-    // terrain visible until both can paint, even on a cold connection.
-    const images=loadRelief(tile);
-    try {
-      if(typeof images[0].decode==="function"){
-        await Promise.all(images.map(image=>image.decode()));
-      }else{
-        const texture=new Image();
-        texture.src=images[0].getAttribute("href")!;
-        await texture.decode();
-      }
-    }catch{
-      if(request===liftRequest){
-        for(const image of images)image.removeAttribute("href");
-      }
+    if(!tile){
+      animateLift();
       return;
     }
-    if(request!==liftRequest)return;
+    // Start the lift with the vector face while the relief images load.
+    loadRelief(tile);
     lifted=tile;
     if(!previous)tile.rise=1;
     if(baked && !tile.socket){
@@ -347,7 +331,7 @@ export async function mountAtlas(screen: MediaQueryList) {
       title.querySelector("strong")!.textContent="China";
       title.querySelector("span")!.textContent="选择省份";
       updatePiece();
-      void lift(undefined,previous);
+      lift(undefined,previous);
       return;
     }
     const {region,face,dot,button}=tile;
@@ -371,7 +355,7 @@ export async function mountAtlas(screen: MediaQueryList) {
       },450);
     }
     updatePiece();
-    void lift(tile,previous);
+    lift(tile,previous);
   }
   function preview(el:Element,code:string){
     el.addEventListener("pointerenter",()=>{
