@@ -85,6 +85,20 @@ import Base from "../../layouts/Base.astro";
         const sent = document.createElement("p");
         sent.textContent = item.reply;
         article.append(sent);
+        if (item.id === "7cb733ef-2ffa-4f1b-a175-ab74881894df") {
+          action.textContent = "发送对照邮件（仅文字链接）";
+          action.onclick = async () => {
+            action.disabled = true;
+            feedback.textContent = "正在发送…";
+            try {
+              await postcardApi(`/inbox/${item.id}/compare`, {}, token);
+              feedback.textContent = "邮件服务已接收对照邮件。";
+            } catch (error) {
+              feedback.textContent = (error as Error).message;
+            }
+          };
+          article.append(action, feedback);
+        }
         return article;
       }
       const label = document.createElement("label");

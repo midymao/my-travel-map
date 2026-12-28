@@ -143,6 +143,34 @@ async function list(db, url, admin) {
   return json({ items, counts, next: results.length > size ? `${last.created_at}|${last.id}` : null });
 }
 
+// Temporary, authenticated comparison for the original Vienna reply only.
+async function compareVienna(env, id, sendMail) {
+  if (id !== "7cb733ef-2ffa-4f1b-a175-ab74881894df") return fail("此回信不适用。", 403);
+  const item = await env.POSTCARDS.prepare(`SELECT id FROM postcards
+    WHERE id = ? AND kind = 'request' AND cover = 'vienna' AND email = 'midymao@gmail.com'
+    AND reply = '收到' AND send_state = 'sent' AND replied_at IS NOT NULL`).bind(id).first();
+  if (!item) return fail("原信不匹配。", 409);
+  const key = "comparison-" + id;
+  const claim = await env.POSTCARDS.prepare(`INSERT INTO postcard_limits (visitor, hour, total)
+    SELECT ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM postcard_limits WHERE visitor = ?)`)
+    .bind(key, Math.floor(Date.now() / 3600000) + 24, key).run();
+  if (!claim.meta.changes) return fail("已尝试发送，请检查 Gmail。", 409);
+  const image = "https://midy-travel-map.pages.dev/images/postcards/vienna.webp";
+  const greeting = "你好，你在 Midy's Adventure 选了「维也纳」这张明信片。这是我写给你的回信。";
+  try {
+    await sendMail({
+      id: "comparison-" + id,
+      to: "midymao@gmail.com",
+      subject: "你选的维也纳明信片 · Midy 的回信",
+      text: `${greeting}\n\n收到\n\nMidy\n\n明信片封面：${image}`,
+      html: `<p>${html(greeting)}</p><p style="white-space:pre-wrap">收到</p><p>Midy</p><a href="${image}">查看明信片封面</a>`,
+    }, env.SMTP_PASSWORD);
+    return json({ ok: true });
+  } catch (error) {
+    return fail(error.uncertain ? "投递待确认，请检查 Gmail。" : "发送失败。" + (error.smtpDiagnostic || ""), 502);
+  }
+}
+
 async function replyToRequest(env, id, body, sendMail) {
   const reply = clean(body.reply);
   if (!reply || reply.length > 1500) return fail("请填写 1–1500 字的回信。", 400);
@@ -228,9 +256,10 @@ return {
           const count = await env.POSTCARDS.prepare("SELECT (SELECT COUNT(*) FROM postcard_stamps WHERE postcard = postcards.id) AS likes FROM postcards WHERE id = ? AND visibility = 'public'").bind(stamp[1]).first();
           return count ? json(count) : fail("明信片已撤下。",404);
         }
-        const match = path.match(/^\/api\/postcards\/inbox\/([0-9a-f-]{36})\/(visibility|reply|wall-reply)$/i);
+        const match = path.match(/^\/api\/postcards\/inbox\/([0-9a-f-]{36})\/(visibility|reply|wall-reply|compare)$/i);
         if (admin && match) {
           const [, id, action] = match;
+          if (action === "compare") return await compareVienna(env, id, sendMail);
           if (action === "wall-reply") {
             const reply = clean(body.reply);
             if (!reply || reply.length > 1500) return fail("请填写 1–1500 字回复。",400);
