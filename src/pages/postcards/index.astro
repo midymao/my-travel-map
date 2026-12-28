@@ -1,5 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
+import "../../styles/postcard-type.css";
 import HomeLoading from "../../components/HomeLoading.astro";
 import { packs } from "../../data/postcard-packs.mjs";
 import { postcards } from "../../data/postcards.mjs";
@@ -7,7 +8,6 @@ const first = postcards[0];
 ---
 
 <Base title="旅行明信片 · Midy's Adventure" description="选一张旅行明信片，等我写给你，或写几句话寄给我。" flush>
-  <link slot="head" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Noto+Serif+SC:wght@400;600&display=swap" media="print" onload="this.media='all'" />
   <HomeLoading postcards />
   <main class="postcards" data-packs={JSON.stringify(packs.map(pack => pack.manifest))}>
     <section class="desk" aria-label="挑选并寄送明信片">
@@ -15,12 +15,28 @@ const first = postcards[0];
         <figure>
           <div class="stage">
             <div class="flip"><div class="sheet">
+              <div class="faces">
               <img id="cover-preview" alt={first.scene} />
               <noscript><img src={first.fullImage} alt={first.scene} /></noscript>
+              <div class="reverse" aria-hidden="true">
+                <div class="letter">
+                  <div class="handwriting"></div>
+                  <div class="signature"><em></em><time></time></div>
+                </div>
+                <div class="address">
+                  <div class="preview-mark"></div>
+                  <span class="serial" hidden></span>
+                  <div><i>To</i> Midy<br/>Midy’s Adventure<br/>Postcard Wall</div>
+                </div>
+              </div>
+              </div>
             </div></div>
             <button class="sensor" type="button" hidden aria-label="开启姿态感应 · Enable tilt">◎</button>
           </div>
-          <figcaption id="cover-title"><b>{first.destination}</b> · <span>{first.title}</span></figcaption>
+          <figcaption id="cover-title"><b>{first.destination}</b> · <span>{first.title}</span>
+            <button type="button" id="turn" hidden>查看背面</button>
+            <button type="button" id="resume" hidden>继续书写</button>
+          </figcaption>
         </figure>
         <fieldset class="covers">
           <legend class="visually-hidden">封面</legend>
@@ -80,8 +96,11 @@ const first = postcards[0];
             </label>
             <label class="field">写点什么 · Your message
               <textarea name="message" rows="3" maxlength="200" required disabled></textarea>
-              <small class="counter">0 / 200</small>
             </label>
+            <div class="preview-tools">
+              <button type="button" id="preview-note">预览背面 · Preview</button>
+              <small class="counter">0 / 200</small>
+            </div>
             <label class="consent">
               <input type="checkbox" name="publish" disabled />
               <span>审核后公开 · Share after review <small>默认仅站长可见。公开后可在墙上查看回复。<br/>Private by default. See public replies on the wall.</small></span>
@@ -95,6 +114,29 @@ const first = postcards[0];
     </section>
 
     <a class="wall-link" href="/postcards/wall/">明信片墙 · Postcard Wall ↗</a>
+    <div class="dispatch" hidden aria-hidden="true">
+      <div class="outgoing"></div>
+    </div>
+    <section class="receipt" hidden aria-labelledby="receipt-title">
+      <div class="keepsake">
+        <figure>
+          <img alt="" />
+          <figcaption></figcaption>
+        </figure>
+        <div class="receipt-copy">
+          <div class="receipt-mark"></div>
+          <span class="serial" hidden></span>
+          <h2 id="receipt-title" tabindex="-1"></h2>
+          <i class="translation"></i>
+          <p></p>
+          <em>Midy</em>
+        </div>
+      </div>
+      <div class="receipt-actions">
+        <button type="button">再写一张</button>
+        <a href="/postcards/wall/">去明信片墙 ↗</a>
+      </div>
+    </section>
   </main>
 </Base>
 
@@ -104,18 +146,31 @@ const first = postcards[0];
 
   import { preloadPostcards, setupAlbum } from "../../components/postcard-album.mjs";
   import { postmarks } from "../../data/postmarks";
-  const city = document.querySelector<HTMLElement>(".postmark span")!;
-  const date = document.querySelector<HTMLTimeElement>(".postmark time")!;
+  const stamp = document.querySelector<HTMLElement>(".postage .postmark")!;
+  const previewStamp = stamp.cloneNode(true) as HTMLElement;
+  document.querySelector(".preview-mark")!.append(previewStamp);
+  const city = stamp.querySelector("span")!;
+  const previewCity = previewStamp.querySelector("span")!;
+  const dates = [stamp, previewStamp].map(mark => mark.querySelector("time")!);
+  const todayInChina = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
+  function setStampDate(today: string) {
+    for (const date of dates) {
+      if (date.dateTime !== today) date.dateTime = date.textContent = today;
+    }
+  }
   function fitCity() {
     city.style.fontSize = "20px";
     if (city.offsetWidth > 96) city.style.fontSize = (1900 / city.offsetWidth) + "px";
+    previewCity.style.fontSize = parseFloat(city.style.fontSize) / 2.28 + "cqw";
   }
   function syncStamp(card: typeof firstCard) {
     const [language, name] = postmarks[card.id];
-    city.lang = language;
-    city.textContent = name;
+    for (const label of [city, previewCity]) {
+      label.lang = language;
+      label.textContent = name;
+    }
     fitCity();
-    date.dateTime = date.textContent = new Date().toLocaleDateString("sv-SE");
+    setStampDate(todayInChina());
   }
   const firstCard = postcards[0];
   syncStamp(firstCard);
@@ -131,6 +186,75 @@ const first = postcards[0];
   const modes = form.querySelectorAll<HTMLInputElement>('input[name="kind"]');
   const email = form.querySelector<HTMLInputElement>('[name=email]')!;
   const message = form.querySelector<HTMLTextAreaElement>('[name=message]')!;
+  const author = form.querySelector<HTMLInputElement>('[name=name]')!;
+  const stage = document.querySelector<HTMLElement>(".stage")!;
+  const turn = document.querySelector<HTMLButtonElement>("#turn")!;
+  const resume = document.querySelector<HTMLButtonElement>("#resume")!;
+  const reverse = stage.querySelector<HTMLElement>(".reverse")!;
+  const writing = reverse.querySelector<HTMLElement>(".handwriting")!;
+  const front = stage.querySelector<HTMLImageElement>("#cover-preview")!;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+
+  function showBack(back: boolean) {
+    stage.classList.toggle("reading", back);
+    front.setAttribute("aria-hidden", String(back));
+    reverse.setAttribute("aria-hidden", String(!back));
+    turn.textContent = back ? "查看封面" : "查看背面";
+  }
+  function updatePreview() {
+    const today = todayInChina();
+    writing.textContent = message.value;
+    writing.classList.toggle("compact", message.value.length > 100);
+    reverse.querySelector("em")!.textContent = author.value.trim() || "匿名旅人";
+    reverse.querySelectorAll(".signature time").forEach(time => {
+      time.dateTime = today;
+      time.textContent = today.replaceAll("-", ".");
+    });
+    setStampDate(today);
+  }
+  function togglePreview() {
+    if (kind !== "message") return;
+    updatePreview();
+    if (!stage.classList.contains("reading")) writing.scrollTop = 0;
+    showBack(!stage.classList.contains("reading"));
+  }
+  turn.onclick = togglePreview;
+  let pressX = 0, pressY = 0;
+  stage.addEventListener("pointerdown", event => {
+    pressX = event.clientX;
+    pressY = event.clientY;
+  });
+  stage.onclick = event => {
+    if ((event.target as Element).closest("button") || Math.hypot(event.clientX - pressX, event.clientY - pressY) > 9) return;
+    togglePreview();
+  };
+  for (const field of [author, message]) {
+    field.addEventListener("input", () => {
+      updatePreview();
+      showBack(true);
+      if (field === message && message.selectionEnd === message.value.length) {
+        writing.scrollTop = writing.scrollHeight;
+      }
+    });
+  }
+  const center = (element: HTMLElement) => element.scrollIntoView({
+    block: "center", behavior: reduced.matches ? "instant" : "smooth",
+  });
+  form.querySelector<HTMLButtonElement>("#preview-note")!.onclick = () => {
+    turn.focus({ preventScroll: true });
+    updatePreview();
+    writing.scrollTop = 0;
+    showBack(true);
+    center(stage.closest("figure")!);
+  };
+  resume.onclick = () => {
+    message.focus({ preventScroll: true });
+    center(message);
+  };
+  document.querySelector(".covers")!.addEventListener("change", () => {
+    updatePreview();
+    showBack(false);
+  });
   function validate() {
     const validEmail = email.validity.valid && /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email.value);
     const invalid = kind === "request" && !!email.value && !validEmail;
@@ -141,6 +265,11 @@ const first = postcards[0];
   }
   function updateMode() {
     kind = form.querySelector<HTMLInputElement>('input[name="kind"]:checked')!.value;
+    turn.hidden = resume.hidden = kind !== "message";
+    stage.classList.toggle("writable", kind === "message");
+    syncStamp(selectedCover());
+    if (kind === "message") updatePreview();
+    showBack(kind === "message" && Boolean(message.value || author.value));
     for (const mode of ["request", "message"]) {
       const fields = form.querySelector<HTMLElement>(`#${mode}-fields`)!;
       fields.hidden = kind !== mode;
@@ -152,6 +281,64 @@ const first = postcards[0];
   }
   modes.forEach((mode) => mode.addEventListener("change", updateMode));
   const newDraft = () => { draftId = crypto.randomUUID(); status.textContent = ""; };
+  const desk = document.querySelector<HTMLElement>(".desk")!;
+  const wallLink = document.querySelector<HTMLElement>(".wall-link")!;
+  const dispatch = document.querySelector<HTMLElement>(".dispatch")!;
+  const outgoing = dispatch.querySelector<HTMLElement>(".outgoing")!;
+  const receipt = document.querySelector<HTMLElement>(".receipt")!;
+  const heading = receipt.querySelector("h2")!;
+  const again = receipt.querySelector("button")!;
+
+  function printNumber(target: HTMLElement, serial?: string) {
+    const label = target.querySelector<HTMLElement>(".serial")!;
+    label.hidden = !serial;
+    label.textContent = serial ? "POSTCARD № " + serial : "";
+  }
+
+  async function showReceipt(publish: boolean, serial?: string) {
+    printNumber(receipt, serial);
+    const request = kind === "request";
+    const card = selectedCover();
+    const photo = receipt.querySelector("img")!;
+    photo.src = cache.get(card.id)!.src;
+    photo.alt = card.scene;
+    receipt.querySelector("figcaption")!.textContent = card.destination + " · " + card.title;
+    setStampDate(todayInChina());
+    receipt.querySelector(".receipt-mark")!.replaceChildren(stamp.cloneNode(true));
+    heading.textContent = request ? "申请已收到" : "明信片已寄出";
+    receipt.querySelector(".translation")!.textContent = request ? "Request received" :
+      publish ? "Posted · Awaiting review" : "Posted · Private";
+    receipt.querySelector("p")!.textContent = request
+      ? "我会亲自写好这张明信片，寄到你的邮箱。如果迟迟没收到，也请看看垃圾邮件夹。"
+      : publish ? "谢谢你的来信。审核通过后，你可以在明信片墙上找到它，也可以在那里读到我的回复。"
+      : "谢谢你写给我的这张明信片。这封来信只有我能看到。";
+    again.textContent = request ? "再选一张" : "再写一张";
+    if (!reduced.matches && !document.hidden && typeof dispatch.getAnimations === "function") {
+      const back = reverse.cloneNode(true) as HTMLElement;
+      printNumber(back, serial);
+      if (request) back.querySelector(".letter")!.replaceChildren(photo.cloneNode());
+      outgoing.replaceChildren(back);
+      dispatch.hidden = false;
+      try {
+        await Promise.allSettled(dispatch.getAnimations({ subtree: true }).map(animation => animation.finished));
+      } finally {
+        dispatch.hidden = true;
+        outgoing.replaceChildren();
+      }
+    }
+    desk.hidden = wallLink.hidden = true;
+    receipt.hidden = false;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    heading.focus({ preventScroll: true });
+  }
+  again.onclick = () => {
+    receipt.hidden = true;
+    desk.hidden = wallLink.hidden = false;
+    fitCity();
+    window.scrollTo({ top: 0, behavior: "instant" });
+    stage.tabIndex = -1;
+    stage.focus({ preventScroll: true });
+  };
   form.addEventListener("input", () => { newDraft(); validate(); });
   document.querySelector(".covers")!.addEventListener("change", newDraft);
   validate();
@@ -162,35 +349,34 @@ const first = postcards[0];
     const publish = fields.has("publish");
     const payload = { ...Object.fromEntries(fields), id: draftId, cover: selectedCover().id, publish };
     send.disabled = true;
+    desk.inert = true;
     const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
       '.covers input, #postcard-form input:not(:disabled), #postcard-form textarea:not(:disabled)',
     ));
     controls.forEach((control) => { control.disabled = true; });
     status.textContent = "正在提交…";
     try {
-      await postcardApi("", payload);
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        await document.querySelector(".postmark")!.animate([
-          {transform:"scale(1.6) rotate(-16deg)",opacity:.2},{transform:"scale(.95) rotate(-9deg)",opacity:1}
-        ],{duration:230}).finished;
-        await form.closest(".paper")!.animate([
-          {transform:"none",opacity:1},{transform:"translate(12%, -36px) rotate(5deg) scale(.68)",opacity:0}
-        ],{duration:360,easing:"ease-in"}).finished;
+      let serial: string | undefined;
+      try {
+        serial = (await postcardApi("", payload)).serial;
+      } catch (error) {
+        status.textContent = (error as Error).message;
+        return;
       }
-      if (kind === "request") {
-        status.textContent = "申请已收到。Midy 会亲自写好后寄到你的邮箱。 · Midy will email your postcard.";
-      } else {
-        status.textContent = publish
-          ? "已寄出，审核后上墙。可在明信片墙查看回复。 · Awaiting review"
-          : "已寄出，仅站长可见。 · Sent privately to Midy";
+      status.textContent = "";
+      try {
+        await showReceipt(publish, serial);
+      } catch {
+        status.textContent = kind === "request" ? "申请已收到，Midy 会通过邮件回信。" : "明信片已寄出。";
       }
       form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(`#${kind}-fields input:not([type=checkbox]), #${kind}-fields textarea`)
         .forEach((field) => { field.value = ""; });
       if (kind === "message") form.querySelector<HTMLInputElement>('input[name="publish"]')!.checked = false;
+      showBack(false);
+      updatePreview();
       draftId = crypto.randomUUID();
-    } catch (error) {
-      status.textContent = (error as Error).message;
     } finally {
+      desk.inert = false;
       controls.forEach((control) => { control.disabled = false; });
       validate();
     }
@@ -233,7 +419,7 @@ const first = postcards[0];
 <style>
   .postcards { --ink: #31271e; --muted: #685747; --paper: #f8efdf; --accent: #a13b29; }
   .intro { margin-bottom: clamp(2rem, 5vw, 4rem); }
-  h1, h2 { font-family: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif; }
+  h1, h2 { font-family: var(--postcard-print); }
   h1 { margin: 0; font-size: clamp(2.7rem, 6.4vw, 5.25rem); font-weight: 650; }
   .intro p { color: #c6b9a8; max-width: 40ch; line-height: 1.8; }
   .intro a { color: #ffb39a; text-underline-offset: 0.25em; }
@@ -285,7 +471,7 @@ const first = postcards[0];
     line-height:1;
   }
   .postmark span {top:42%;font-weight:600;}
-  .postmark time {top:60.5%;font:600 12px "Courier New",monospace;letter-spacing:.06em;}
+  .postmark time {top:61%;font:400 12px var(--postcard-type);letter-spacing:.06em;}
   .consent { display: flex; align-items: start; gap: 0.45rem; margin-top: 1rem; cursor: pointer; }
   .consent input { accent-color: var(--accent); }
   small { display: block; }
@@ -294,6 +480,72 @@ const first = postcards[0];
   .send { background: var(--accent); color: white; width: 100%; margin-top: 1.3rem; }
   .status { margin-bottom: 0; }
   .status:empty, #board-status:empty { display: none; }
+  .dispatch {
+    position:fixed;inset:0;z-index:10000;display:grid;place-items:center;overflow:hidden;
+    background:#100c09ed;animation:dim .32s ease-out;
+  }
+  .outgoing {
+    position:relative;width:min(88vw,74svh,680px);aspect-ratio:4/3;
+    box-shadow:0 26px 52px #0009;animation:depart 1.55s both;
+  }
+  .outgoing .reverse {transform:none;backface-visibility:visible;}
+  .outgoing .letter img {width:100%;height:100%;object-fit:contain;}
+  .outgoing .postmark {animation:imprint .42s .36s both;}
+  @keyframes dim {from{background:#100c0900;}}
+  @keyframes imprint {
+    0% {opacity:0;transform:scale(2.6) rotate(-18deg);}
+    48% {opacity:1;transform:scale(.93) rotate(-9deg);}
+    70% {transform:scale(1.04) rotate(-9deg);}
+    100% {transform:rotate(-9deg);}
+  }
+  @keyframes depart {
+    0% {opacity:0;transform:translateY(16vh) rotate(5deg) scale(.78);animation-timing-function:ease-out;}
+    24%,35% {opacity:1;transform:translateY(-1vh) rotate(-2deg);}
+    37% {transform:translateY(3px) rotate(-2deg) scale(.98);}
+    43%,53% {transform:translateY(-1vh) rotate(-2deg);animation-timing-function:ease-in;}
+    68% {transform:translate(-4vw,4vh) rotate(-8deg) scale(.94);animation-timing-function:cubic-bezier(.45,0,.7,.6);}
+    90% {opacity:1;}
+    100% {opacity:0;transform:translate(62vw,-55vh) rotate(19deg) scale(.13);}
+  }
+  .receipt {min-height:calc(100svh - var(--site-header-height) - 4rem);display:grid;align-content:center;justify-items:center;gap:2rem;}
+  .keepsake {
+    width:min(100%,960px);display:grid;grid-template-columns:54% 46%;align-items:center;
+    background:linear-gradient(115deg,#fff9ea,#f3e5cb) padding-box,
+      repeating-linear-gradient(125deg,#a54837 0 15px,#fff6e5 15px 29px,#44637a 29px 44px,#fff6e5 44px 58px) border-box;
+    border:6px solid transparent;box-sizing:border-box;box-shadow:0 24px 64px #0006;color:var(--ink);
+    animation:arrive .45s ease-out both;
+  }
+  @keyframes arrive {from{opacity:0;transform:translateY(18px);}}
+  .keepsake figure {margin:6%;transform:rotate(-2deg);background:#fffaf0;padding:2.5%;box-shadow:1px 5px 16px #4a301e30;}
+  .keepsake img {display:block;width:100%;aspect-ratio:4/3;object-fit:cover;}
+  .keepsake figcaption {padding:.8rem 0 .2rem;color:#634737;font:500 .95rem var(--postcard-print);letter-spacing:.11em;}
+  .receipt-copy {margin:2rem 0;padding:0 10%;border-left:1px solid #baa181;}
+  .serial {display:block;color:#8b422e;font:400 .85rem var(--postcard-type);letter-spacing:.1em;}
+  .address .serial {font-size:2.45cqw;letter-spacing:.04em;}
+  @media(max-width:720px){
+    .receipt-copy .serial {margin-top:2.9rem;font-size:.75rem;}
+    .receipt-copy .serial:not([hidden]) + h2 {margin-top:.45rem;}
+  }
+  .receipt-mark {display:flex;justify-content:flex-end;transform:scale(.84);transform-origin:right center;}
+  .receipt h2 {font-size:clamp(1.6rem,3vw,2.45rem);margin:.7rem 0 0;font-weight:500;outline:none;}
+  .translation {color:#903e30;font-size:1.25rem;}
+  .receipt p {line-height:2;color:#534233;margin:1.1rem 0;}
+  .receipt em {display:block;text-align:right;font:500 2.25rem var(--postcard-hand);}
+  .receipt-actions {display:flex;gap:1.6rem;align-items:center;}
+  .receipt-actions button {background:var(--accent);color:#fff;padding:.75rem 1.5rem;}
+  .receipt-actions a {color:#f2dabe;text-underline-offset:.3rem;}
+  @media(max-width:720px){
+    .receipt {gap:1.25rem;padding-bottom:1rem;}
+    .keepsake {grid-template-columns:1fr;max-width:420px;border-width:4px;}
+    .keepsake figure {width:66%;margin:1.4rem auto 0;}
+    .keepsake figcaption {font-size:.7rem;padding:.45rem 0 .1rem;}
+    .receipt-copy {border:0;margin:0 0 1rem;padding:0 6%;position:relative;}
+    .receipt-mark {position:absolute;right:2%;top:-2rem;transform:scale(.46);}
+    .receipt h2 {margin-top:2rem;font-size:1.35rem;}
+    .receipt p {font-size:.92rem;margin:.6rem 0;}
+    .receipt em {font-size:1.6rem;}
+  }
+  @media(prefers-reduced-motion:reduce){.keepsake,.dispatch,.outgoing,.outgoing .postmark{animation:none;}}
   .wall-link {display:inline-block;margin:2rem 0;color:#ecd1b7;text-underline-offset:.3em;}
   @media (max-width: 760px) { .desk { grid-template-columns: 1fr; } }
 
@@ -304,9 +556,10 @@ const first = postcards[0];
     margin-inline:auto;
     padding: .75rem clamp(1rem,3vw,3rem) clamp(1rem,3vw,3rem);
   }
-  .postcards {--paper:#F7EEDD;--ink:#33261F;--accent:#A13A2A;font-family:"Noto Serif SC",SimSun,serif;}
+  .postcards {--paper:#F7EEDD;--ink:#33261F;--accent:#A13A2A;font:500 1.125rem var(--postcard-print);}
+  .field :is(textarea,input[name="name"]) {font-family:var(--postcard-hand);font-size:1.25rem;}
   .postcards [hidden] {display:none!important;}
-  i,figcaption b {font-family:"Cormorant Garamond","Noto Serif SC",Georgia,serif;}
+  i,figcaption b {font-family:var(--postcard-print);}
   i {font-size:.92em;}
   .desk {grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:clamp(1rem,2.5vw,2.5rem);}
   .album {min-width:0;display:grid;gap:1.1rem;}
@@ -322,6 +575,47 @@ const first = postcards[0];
     margin:clamp(.5rem,1.5vw,1.25rem) clamp(.4rem,2.5vw,2.25rem) 0;
   }
   .flip,.sheet {position:absolute;inset:0;}
+  .faces {position:absolute;inset:0;transform-style:preserve-3d;transition:transform .58s cubic-bezier(.22,.65,.25,1);}
+  .stage.writable {cursor:pointer;}
+  .stage.reading {touch-action:pan-y;}
+  .reading .sensor {display:none;}
+  .reading .sheet {transform:none!important;}
+  .reading .faces {transform:rotateY(180deg);}
+  #cover-preview,.reverse {position:absolute;inset:0;backface-visibility:hidden;}
+  .reverse {
+    transform:rotateY(180deg);container-type:inline-size;display:grid;grid-template-columns:63% 37%;
+    padding:5%;color:#273f53;border:5px solid transparent;
+    background:linear-gradient(115deg,#fff9ea,#f3e5cb) padding-box,
+      repeating-linear-gradient(125deg,#a54837 0 15px,#fff6e5 15px 29px,#44637a 29px 44px,#fff6e5 44px 58px) border-box;
+  }
+  .letter,.address {min-width:0;min-height:0;display:flex;flex-direction:column;}
+  .letter {padding-right:8%;gap:2cqw;}
+  .handwriting,.address>div:last-child {
+    --line:5.3cqw;line-height:var(--line);
+    background:repeating-linear-gradient(transparent 0 calc(var(--line) - 1px),#997d534f calc(var(--line) - 1px) var(--line));
+  }
+  .handwriting {white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;flex:1;font-family:var(--postcard-hand);font-size:3.25cqw;}
+  .handwriting.compact {font-size:2.6cqw;--line:4.5cqw;}
+  .signature {text-align:right;font:500 4cqw var(--postcard-hand);overflow-wrap:anywhere;}
+  .signature em {font-style:normal;}
+  .signature time {display:block;font:2.3cqw var(--postcard-type);color:#79523b;}
+  .address {justify-content:space-between;border-left:1px solid #bca98b;padding:0 0 5% 12%;font:italic 500 3cqw var(--postcard-print);}
+  .preview-mark {width:112%;align-self:end;container-type:inline-size;}
+  .preview-mark .postmark {width:100%;height:auto;aspect-ratio:228/128;font-style:normal;}
+  .preview-mark .postmark time {font-size:5.263cqw;}
+  .preview-tools {display:flex;justify-content:space-between;align-items:center;}
+  #preview-note,#turn,#resume {background:transparent;color:inherit;padding:.4rem;text-decoration:underline;text-underline-offset:.25rem;font-size:.88rem;letter-spacing:normal;}
+  #preview-note {color:var(--accent);padding-left:0;}
+  @media(min-width:801px){#resume{display:none;}}
+  @media(max-width:800px){
+    .reverse {grid-template-columns:66% 34%;padding:4%;border-width:3px;}
+    .handwriting,.handwriting.compact {font-size:max(13px,3.3cqw);--line:max(21px,5.5cqw);}
+    .signature {font-size:max(14px,3.7cqw);max-height:30%;overflow:auto;}
+    .signature time {font-size:max(9px,2.3cqw);}
+    .address {padding-left:7%;font-size:3.6cqw;}
+    .address>div:last-child {--line:5.7cqw;}
+  }
+  @media(prefers-reduced-motion:reduce){.faces{transition:none;}}
   .sheet img {display:block;width:100%;height:100%;object-fit:contain;}
   .album figcaption {padding:0;}
   figcaption {text-align:center;font-size:clamp(.85rem,1.3vw,1.15rem);letter-spacing:.035em;}

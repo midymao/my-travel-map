@@ -1,0 +1,7 @@
+@import "./postcard-fonts.css";
+
+:root {
+  --postcard-print: "Cormorant Garamond", "LXGW WenKai", Georgia, SimSun, serif;
+  --postcard-hand: "Caveat", "LXGW WenKai", KaiTi, cursive;
+  --postcard-type: "Special Elite", "Courier New", monospace;
+}

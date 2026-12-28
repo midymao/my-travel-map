@@ -17,6 +17,7 @@ function setup(t, sendMail = async () => {}, context) {
   sqlite.exec(readFileSync(new URL("../migrations/0001_postcards.sql", import.meta.url), "utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0002_smtp_delivery.sql", import.meta.url), "utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0003_postcard_stamps.sql", import.meta.url), "utf8"));
+  sqlite.exec(readFileSync(new URL("../migrations/0004_postcard_numbers.sql", import.meta.url), "utf8"));
   const db = {
     prepare(sql) {
       return {
@@ -113,6 +114,7 @@ test("board displays only approved visitor postcards and never exposes applicant
   const board = await (await api("/board")).json();
   assert.deepEqual(board.items.map(({ id, message }) => [id, message]), [[pendingId, "public"]]);
   assert.equal(Object.hasOwn(board.items[0], "email"), false);
+  assert.equal(board.items[0].serial, "000002");
   assert.equal((await api(`/inbox/${pendingId}/visibility`, { visibility: "private" }, true)).status, 200);
   assert.deepEqual((await (await api("/board")).json()).items, []);
 });
@@ -123,12 +125,19 @@ test("submission and station owner reply retries do not send duplicate postcards
     assert.equal(sent.to, "visitor@example.com");
     assert.ok(sent.html.includes(postcards[0].image));
     assert.ok(sent.html.includes("&lt;你好&gt;"));
+    assert.match(sent.html, /POSTCARD № 000001/);
+    assert.match(sent.text, /POSTCARD № 000001/);
   });
   const api = setup(t, sendEmail);
   const id = randomUUID();
   const body = { id, kind: "request", cover: postcards[0].id, email: "visitor@example.com" };
-  assert.equal((await api("", body)).status, 201);
-  assert.equal((await api("", body)).status, 200);
+  const first = await api("", body);
+  const retry = await api("", body);
+  assert.equal(first.status, 201);
+  assert.equal(retry.status, 200);
+  assert.equal((await first.json()).serial, "000001");
+  assert.equal((await retry.json()).serial, "000001");
+  assert.equal((await (await api("/inbox", undefined, true)).json()).items[0].serial, "000001");
   for (let attempt = 0; attempt < 2; attempt++) {
     assert.equal((await api(`/inbox/${id}/reply`, { reply: "<你好>" }, true)).status, 200);
   }

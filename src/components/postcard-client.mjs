@@ -34,12 +34,21 @@ export function renderPostcard(item) {
   }
   const metadata = document.createElement("p");
   metadata.className = "byline";
-  const date = new Date(item.created_at).toLocaleDateString("zh-CN");
-  metadata.textContent = [cover?.title, item.name || (item.kind === "request" ? null : "匿名旅人"), date]
+  const date = document.createElement("time");
+  date.dateTime = item.created_at;
+  date.textContent = new Date(item.created_at).toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
+  metadata.textContent = [cover?.title, item.name || (item.kind === "request" ? null : "匿名旅人")]
     .filter(Boolean).join(" · ");
+  metadata.append(" · ", date);
   article.append(metadata);
+  if (item.serial) {
+    const serial = document.createElement("small");
+    serial.textContent = "POSTCARD № " + item.serial;
+    article.append(serial);
+  }
   if (item.message) {
     const message = document.createElement("p");
+    message.className = "letter-text";
     message.textContent = item.message;
     article.append(message);
   }

@@ -1,5 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
+import "../../styles/postcard-type.css";
 ---
 
 <Base title="明信片收件箱 · Midy's Adventure">
@@ -83,6 +84,7 @@ import Base from "../../layouts/Base.astro";
       detail.textContent = `${item.replied_at ? "已寄出" : "待回信"} · ${item.email}`;
       if (item.replied_at) {
         const sent = document.createElement("p");
+        sent.className = "letter-text";
         sent.textContent = item.reply;
         article.append(sent);
         return article;
@@ -218,6 +220,9 @@ import Base from "../../layouts/Base.astro";
 </script>
 
 <style>
+  :global(.page-content:has(#unlock)) {font:500 1.125rem var(--postcard-print);}
+  #inbox-items :global(.letter-text), #inbox-items :global(article textarea) {font:500 1.25rem/1.6 var(--postcard-hand);}
+  #inbox-items :global(small), #inbox-items :global(time) {font:400 .85rem var(--postcard-type);}
   form { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; }
   #filters:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
   #filters button[aria-pressed="true"] { background: #85402c; border-color: #cc9171; }

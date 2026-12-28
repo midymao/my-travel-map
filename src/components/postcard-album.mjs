@@ -57,7 +57,7 @@ export function setupAlbum(cards, onSelect, cache) {
     aim(sign*((e.clientX-r.left)/r.width*2-1),sign*((e.clientY-r.top)/r.height*2-1));
   }
   stage.onpointerdown = (e) => {
-    if (e.target.closest("button") || e.pointerType === "mouse") return;
+    if (stage.classList.contains("reading") || e.target.closest("button") || e.pointerType === "mouse") return;
     touching = true;
     stage.setPointerCapture(e.pointerId);
     position(e);

@@ -46,6 +46,8 @@ async function isAdmin(request, secret) {
   return crypto.subtle.timingSafeEqual(supplied, expected);
 }
 
+const serialField = "(SELECT printf('%06d', serial) FROM postcard_numbers WHERE postcard_id = postcards.id) AS serial";
+
 async function submit(request, env, body, notify) {
   const { kind, cover, id } = body;
   if (!covers.has(cover) || typeof id !== "string" || !uuid.test(id) ||
@@ -62,7 +64,9 @@ async function submit(request, env, body, notify) {
   }
   if (kind === "request" && message && message.length > 800) return fail("留言最多 800 字。", 400);
   const db = env.POSTCARDS;
-  if (await db.prepare("SELECT id FROM postcards WHERE id = ?").bind(id).first()) return json({ ok: true });
+  const lookup = db.prepare(`SELECT ${serialField} FROM postcards WHERE id = ?`).bind(id);
+  const existing = await lookup.first();
+  if (existing) return json({ ok: true, serial: existing.serial });
   const hour = Math.floor(Date.now() / 3_600_000);
   const ip = request.headers.get("cf-connecting-ip") ?? "local";
   const visitor = Array.from(new Uint8Array(await crypto.subtle.digest(
@@ -76,14 +80,11 @@ async function submit(request, env, body, notify) {
       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`)
       .bind(id, cover, kind, email, name, message, visibility, new Date().toISOString()),
   ]);
-  if (!saved.meta.changes) {
-    if (!await db.prepare("SELECT id FROM postcards WHERE id = ?").bind(id).first()) {
-      return fail("提交次数过多，请稍后再试。", 429);
-    }
-    return json({ ok: true });
-  }
+  const record = await lookup.first();
+  if (!record) return fail("提交次数过多，请稍后再试。", 429);
+  if (!saved.meta.changes) return json({ ok: true, serial: record.serial });
   notify(id, kind === "request" ? "索取申请" : visibility === "pending" ? "待审核明信片" : "私人来信");
-  return json({ ok: true }, 201);
+  return json({ ok: true, serial: record.serial }, 201);
 }
 
 async function notifyOwner(env, sendMail, id, type) {
@@ -136,7 +137,7 @@ async function list(db, url, admin) {
     args.push(date, id);
   }
   const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
-  const { results } = await db.prepare(`SELECT ${fields} FROM postcards ${where}
+  const { results } = await db.prepare(`SELECT ${fields}, ${serialField} FROM postcards ${where}
     ORDER BY created_at DESC, id DESC LIMIT ${size + 1}`).bind(...args).all();
   const items = results.slice(0, size);
   const last = items.at(-1);
@@ -152,7 +153,7 @@ async function replyToRequest(env, id, body, sendMail) {
   const coverUrl = new URL("/", env.POSTCARD_SITE_URL);
   if (coverUrl.protocol !== "https:") return fail("请配置 HTTPS 网站地址。", 503);
   const db = env.POSTCARDS;
-  const item = await db.prepare("SELECT * FROM postcards WHERE id = ? AND kind = 'request'").bind(id).first();
+  const item = await db.prepare(`SELECT *, ${serialField} FROM postcards WHERE id = ? AND kind = 'request'`).bind(id).first();
   if (!item) return fail("找不到这条申请。", 404);
   if (item.replied_at) return json({ ok: true });
   const cover = covers.get(item.cover);
@@ -171,11 +172,12 @@ async function replyToRequest(env, id, body, sendMail) {
       id,
       to: item.email,
       subject: `你选的${cover.title}明信片 · Midy 的回信`,
-      text: `${greeting}\n\n${reply}\n\nMidy\n\n明信片封面：${image}`,
+      text: `${greeting}\n\n${reply}\n\nMidy\n\nPOSTCARD № ${item.serial}\n明信片封面：${image}`,
       html: [
         `<p>${html(greeting)}</p>`,
         `<p style="white-space:pre-wrap">${html(reply)}</p>`,
         "<p>Midy</p>",
+        `<p style="font-family:monospace;color:#85402c">POSTCARD № ${item.serial}</p>`,
         `<img width="560" style="width:100%;max-width:560px;height:auto" src="${html(image)}" alt="${html(cover.title)}明信片封面">`,
       ].join(""),
     }, env.SMTP_PASSWORD);
