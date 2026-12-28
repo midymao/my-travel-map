@@ -235,7 +235,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       align-self:center;
       width:min(100%,calc(var(--slot-height) * var(--photo-ratio,1.3333)));
     }
-    .story:not([data-single]) :is(.country-title,.caption,.stops) {
+    .story .caption,
+    .story:not([data-single]) :is(.country-title,.stops) {
       justify-content:center;
       text-align:center;
       margin-inline:0;
