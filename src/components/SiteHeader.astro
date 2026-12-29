@@ -23,9 +23,9 @@ const menus = [
         <g class="pedestal" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round">
           <path d="M39 34v18M35 34h8" />
           <ellipse cx="39" cy="55" rx="16" ry="4" />
-          <path d="M23 55v3c0 5 32 5 32 0v-3" />
+          <path class="pedestal-rim" d="M23 55v3c0 5 32 5 32 0v-3" />
         </g>
-        <path class="flight-trail" d="M42 46c-24-2-27-12-6-15 24-3 29-12 4-15" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-dasharray="3 5" />
+        <path class="flight-trail" d="M39 45Q17 44 14 22" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-dasharray="3 5" />
         <g class="aircraft" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="#080808">
           <path d="m38 25-14-14 10 1 23 12z" />
           <path d="m18 28-5-13 7 2 10 11z" />
@@ -224,7 +224,7 @@ const menus = [
   .aircraft {
     transform-box: view-box;
     transform-origin: 42px 29px;
-    transition: transform 450ms ease;
+    transition: transform 600ms ease-out;
   }
   .propeller {
     transform-box: view-box;
@@ -241,27 +241,18 @@ const menus = [
   .brand:is(:hover, :focus-visible) .brand-title { color: #fff; }
   .brand:is(:hover, :focus-visible) .brand-title::after { transform: scaleX(1); }
   .brand:is(:hover, :focus-visible) .aircraft {
-    transform: translate(1px, -15px) rotate(-8deg) scale(0.88);
-    animation: spiral-takeoff 1400ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    transform: translate(4px, -15px) rotate(-7deg) scale(0.88);
   }
   .brand:is(:hover, :focus-visible) .propeller {
-    animation: propeller-spin 160ms linear infinite;
+    animation: propeller-spin 600ms ease-out;
   }
   .brand:is(:hover, :focus-visible) .flight-trail { opacity: 0.55; }
   .brand:is(:hover, :focus-visible) .model-shadow {
     opacity: 0.25;
     transform: scaleX(0.65);
   }
-  @keyframes spiral-takeoff {
-    0% { transform: translate(0, 0) rotate(0) scale(1); }
-    20% { transform: translate(8px, -3px) rotate(-12deg) scale(0.95); }
-    40% { transform: translate(-9px, -8px) rotate(-24deg) scale(0.82); }
-    60% { transform: translate(-8px, -17px) rotate(9deg) scale(0.8); }
-    80% { transform: translate(7px, -20px) rotate(16deg) scale(0.84); }
-    100% { transform: translate(1px, -15px) rotate(-8deg) scale(0.88); }
-  }
   @keyframes propeller-spin {
-    to { transform: rotate(360deg); }
+    to { transform: rotate(3turn); }
   }
   .menu-toggle, .drawer-close {
     font: inherit;
@@ -359,6 +350,8 @@ const menus = [
     .site-header nav { flex-direction: row; align-items: center; justify-content: space-between; }
     .brand { min-width: 56px; height: 100%; gap: 0; justify-content: center; }
     .brand-logo { width: 56px; height: 50px; }
+    .brand-logo :is(.aircraft, .pedestal) { stroke-width: 1.9; }
+    .brand-logo :is(.pedestal-rim, .model-shadow) { display: none; }
     .brand-title { display: none; }
     .header-actions { align-self: center; padding-bottom: 0; }
   }
