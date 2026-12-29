@@ -37,9 +37,6 @@ export async function mountAtlas(screen: MediaQueryList) {
   const variant=mobile.matches ? "mobile" : "desktop";
   snapshot.setAttribute("href",`/data/atlas-snapshot-${variant}.webp`);
   const decoded=snapshot.decode?.().then(()=>true,()=>false) ?? Promise.resolve(false);
-  const still=new Image();
-  still.alt="";
-  still.src="/data/atlas-snapshot-410000.webp";
   let atlas:Atlas;
   try {
     const res=await fetch("/data/china-relief.json",{priority:"low"});
@@ -93,6 +90,28 @@ export async function mountAtlas(screen: MediaQueryList) {
   panel.querySelector<HTMLButtonElement>(".veil")!.onclick=()=>directory(false);
   const plate=panel.querySelector<HTMLElement>(".plate")!;
   const pieceCanvas=plate.querySelector("canvas")!;
+  const stills=new Map<string,HTMLImageElement>();
+  function prepareStill(code:string){
+    let image=stills.get(code);
+    if(!image){
+      image=new Image();
+      image.alt="";
+      image.fetchPriority=code===current?"auto":"low";
+      image.src=`/data/atlas-snapshot-${code}.webp`;
+      stills.set(code,image);
+    }
+    return image;
+  }
+  function showStill(code:string){
+    const image=prepareStill(code);
+    const display=()=>{
+      if(current!==code || plate.dataset.ready || plate.dataset.still===code)return;
+      plate.append(image);
+      plate.dataset.still=code;
+    };
+    if(image.complete && image.naturalWidth)display();
+    else image.decode().then(display,()=>stills.delete(code));
+  }
   let piece:ReturnType<typeof import("./provincePiece").createPiece>|undefined;
   const tilt=setupPhotoTilt(panel.querySelector(".motion-toggle"),plate,
     (pitch:number,yaw:number)=>piece?.tilt(pitch,yaw));
@@ -155,6 +174,7 @@ export async function mountAtlas(screen: MediaQueryList) {
         const next=backgroundQueue.shift()!;
         if(requested.has(next))continue;
         loadRelief(nodes.get(next)!);
+        prepareStill(next);
         void requestPiece(next);
         break;
       }
@@ -169,6 +189,9 @@ export async function mountAtlas(screen: MediaQueryList) {
     warmPieces();
     void requestPiece(current);
     queueNextPiece();
+    // The current model's still is already visible. Build the WebGL scene
+    // after the lift so shader compilation cannot stall the map animation.
+    if(moving.size)return;
     const buffers=terrain.get(current);
     if(piece && buffers){
       piece.show(true);
@@ -178,7 +201,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     if(pieceFrame || !factory || !buffers)return;
     pieceFrame=requestAnimationFrame(()=>{
       pieceFrame=0;
-      if(panel.inert || !factory)return;
+      if(panel.inert || moving.size || !factory)return;
       const buffers=terrain.get(current);
       if(!buffers)return;
       try {
@@ -193,6 +216,7 @@ export async function mountAtlas(screen: MediaQueryList) {
   const line=panel.querySelector(".leader path")!;
   const end=panel.querySelector(".leader circle")!;
   type Tile={region:Region;face:SVGGElement;warm:SVGGElement;dot:SVGCircleElement;button:HTMLButtonElement;
+    hit:SVGGElement;liftedHit:SVGUseElement;path:SVGPathElement;
     socket?:SVGUseElement;rise:number;velocity:number};
   const nodes=new Map<string,Tile>();
   const moving=new Set<Tile>();
@@ -240,6 +264,7 @@ export async function mountAtlas(screen: MediaQueryList) {
   // outside the DOM so a reversal starts at the current height and velocity.
   function stepLift(now:number){
     liftFrame=0;
+    const wasMoving=moving.size>0;
     const dt=Math.max(0,Math.min(40,now-frameTime));
     frameTime=now;
     for(const tile of moving){
@@ -257,7 +282,7 @@ export async function mountAtlas(screen: MediaQueryList) {
         if(!goal)tile.face.classList.remove("raised");
       }
       const transform=`translateY(${-10*tile.rise}px)`;
-      tile.face.style.transform=tile.dot.style.transform=transform;
+      tile.face.style.transform=tile.dot.style.transform=tile.liftedHit.style.transform=transform;
       tile.warm.style.opacity=String(tile.rise);
       // The baked surface already contains this province. Blend out the
       // duplicate face over the last 3px, before hiding its SVG children.
@@ -279,6 +304,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     lineTime=motion.matches?lineTime+dt:215;
     drawLeader();
     if(moving.size || lineTime<215)liftFrame=requestAnimationFrame(stepLift);
+    if(wasMoving && !moving.size && current)updatePiece();
   }
   function loadRelief(tile:Tile){
     const images=Array.from(tile.face.querySelectorAll("image"));
@@ -321,10 +347,10 @@ export async function mountAtlas(screen: MediaQueryList) {
   }
   function select(code:string) {
     if(code===current)return;
-    if(code!=="410000"){
-      still.remove();
-      plate.removeAttribute("data-still");
-    }
+    piece?.show(false);
+    plate.querySelector("img")?.remove();
+    delete plate.dataset.still;
+    delete plate.dataset.ready;
     const previous=nodes.get(current);
     const tile=nodes.get(code);
     previous?.face.classList.remove("selected");
@@ -342,25 +368,19 @@ export async function mountAtlas(screen: MediaQueryList) {
     const {region,face,dot,button}=tile;
     bar.style.setProperty("--step",900*atlas.lit.indexOf(code)/(atlas.lit.length-1)+"%");
     faces.append(face);
+    hits.append(tile.hit);
     face.classList.add("selected"); dot.classList.add("selected");
     button.setAttribute("aria-pressed","true");
     const [cn,en]=pins[code];
     panel.querySelector(".name strong")!.textContent=en;
     panel.querySelector(".name span")!.textContent=cn;
-    if(!plate.dataset.ready || !terrain.has(code)){
-      const [x,y,w,h]=region.box;
-      const scale=Math.min(285/w,136/h);
-      engraving.setAttribute("d",region.d);
-      engraving.setAttribute("transform",`scale(${scale}) translate(${-x-w/2} ${-y-h/2})`);
-      // Keep the last frame through a short fetch. For slow or failed
-      // requests, fall back to the selected province's outline.
-      piece?.show(false);
-      if(plate.dataset.ready)window.setTimeout(()=>{
-        if(current===code && !terrain.has(code))delete plate.dataset.ready;
-      },450);
-    }
-    updatePiece();
+    const [x,y,w,h]=region.box;
+    const scale=Math.min(285/w,136/h);
+    engraving.setAttribute("d",region.d);
+    engraving.setAttribute("transform",`scale(${scale}) translate(${-x-w/2} ${-y-h/2})`);
+    showStill(code);
     lift(tile,previous);
+    if(moving.size)updatePiece();
   }
   function preview(el:Element,code:string){
     el.addEventListener("pointerenter",()=>{
@@ -401,6 +421,14 @@ export async function mountAtlas(screen: MediaQueryList) {
     const [left,top,width,height]=region.box;
     const extra=12*Math.max(width*.8,height)/180;
     const terrain=document.createElementNS(namespace,"image");
+    // The relief texture has extra pixels above peaks. Use the same boundary
+    // for the static map, lifted face and hit test, including coastal islands.
+    const clip=document.createElementNS(namespace,"clipPath");
+    clip.id="clip-"+region.code;
+    path.setAttribute("clip-rule","evenodd");
+    clip.append(use.cloneNode());
+    svg.querySelector("defs")!.append(clip);
+    terrain.setAttribute("clip-path",`url(#${clip.id})`);
     if(!baked)terrain.setAttribute("href","/data/relief/"+region.code+".webp");
     terrain.setAttribute("x",String(left));
     terrain.setAttribute("y",String(top-extra));
@@ -416,23 +444,27 @@ export async function mountAtlas(screen: MediaQueryList) {
     face.replaceChildren(use,terrain,edge,warm);
     const dot=document.createElementNS(namespace,"circle");
     dot.setAttribute("cx",String(x));dot.setAttribute("cy",String(y));dot.setAttribute("r","2.75");
+    if(Math.min(width,height)<32){
+      dot.classList.add("compact");
+      dot.setAttribute("r",height<10?"1.2":"1.9");
+    }
     dots.append(dot);
     const button=document.createElement("button");
     button.type="button";button.textContent=cn;button.title=en;
     button.dataset.province=region.code;
     button.setAttribute("aria-pressed","false");
-    nodes.set(region.code,{region,face,warm,dot,button,rise:0,velocity:0});
-    // Never move the hit area when the visible face lifts or changes drawing order.
-    const hit=use.cloneNode() as SVGUseElement;
+    // Keep the exposed socket clickable as well as the elevated silhouette.
+    const hit=document.createElementNS(namespace,"g");
+    const liftedHit=use.cloneNode() as SVGUseElement;
+    hit.dataset.code=region.code;
     hit.setAttribute("fill","transparent");
+    hit.setAttribute("stroke","none");
     hit.style.cursor="pointer";
+    hit.append(use.cloneNode(),liftedHit);
     hits.append(hit);
-    const pin=dot.cloneNode() as SVGCircleElement;
-    pin.setAttribute("r","9");
-    pin.setAttribute("fill","transparent");
-    pin.style.cursor="pointer";
-    svg.append(pin);
-    for(const el of [hit,pin,button])preview(el,region.code);
+    nodes.set(region.code,{region,face,warm,dot,button,hit,liftedHit,path,rise:0,velocity:0});
+    preview(hit,region.code);
+    preview(button,region.code);
   }
   for(const code of atlas.lit)nav.append(nodes.get(code)!.button);
   if(!baked)panel.querySelectorAll(".limits").forEach(path=>path.setAttribute("d",atlas.lines));
@@ -672,18 +704,30 @@ export async function mountAtlas(screen: MediaQueryList) {
     pinned="";
     select(pinned);
   });
+  // Keep subpixel pointer coordinates: a click can be rounded to the other
+  // side of a coastline, or snapped to a nearby control on touch screens.
+  let contact:DOMPoint|undefined;
+  panel.addEventListener("pointerdown",event=>{
+    contact=new DOMPoint(event.clientX,event.clientY);
+  },true);
   svg.addEventListener("click",event=>{
-    if(!mobile.matches)return;
+    if(!contact || panel.inert || transition)return;
     const matrix=svg.getScreenCTM();
     if(!matrix)return;
-    let best=18,code="";
-    for(const id of atlas.lit){
-      const [,,x,y]=pins[id];
-      const point=new DOMPoint(x,y).matrixTransform(matrix);
-      const d=Math.hypot(event.clientX-point.x,event.clientY-point.y);
-      if(d<best){code=id;best=d}
+    const point=contact.matrixTransform(matrix.inverse());
+    contact=undefined;
+    event.stopPropagation();
+    pinned="";
+    for(const hit of Array.from(hits.children).reverse()){
+      const id=hit.getAttribute("data-code")!;
+      const tile=nodes.get(id)!;
+      if(tile.path.isPointInFill(point) ||
+         (tile.rise>0 && tile.path.isPointInFill(new DOMPoint(point.x,point.y+10*tile.rise)))){
+        pinned=id;
+        break;
+      }
     }
-    if(code){event.stopPropagation();pinned=code;select(code)}
+    select(pinned);
   },true);
   globe.addEventListener("atlas-enter",e=>{
     focusPoint=(e as CustomEvent).detail;
@@ -734,11 +778,14 @@ export async function mountAtlas(screen: MediaQueryList) {
   },true);
   window.addEventListener("scroll",schedule,{passive:true});
   let viewportWidth=innerWidth;
+  let lastHeight=globe.offsetHeight;
   window.addEventListener("resize",()=>{
     if(transition && mobile.matches && viewportWidth===innerWidth)return;
-    const keepAtlas=mobile.matches && viewportWidth!==innerWidth && (!panel.inert || !!transition?.to);
+    const keepAtlas=transition ? transition.to :
+      !panel.inert && (mobile.matches || window.scrollY<=lastHeight+2);
     viewportWidth=innerWidth;
-    if(keepAtlas)commit(globe.offsetHeight);
+    lastHeight=globe.offsetHeight;
+    if(keepAtlas)commit(lastHeight);
     else {cancel();schedule()}
   });
   function sync(){
@@ -752,12 +799,6 @@ export async function mountAtlas(screen: MediaQueryList) {
   mobile.addEventListener("change",adapt);
   sync();
   adapt();
-  // Do not replace an outline or a running model halfway through a transition.
-  still.decode().then(()=>{
-    if(current!=="410000" || transition || !panel.inert || plate.dataset.ready)return;
-    plate.append(still);
-    plate.setAttribute("data-still","");
-  }).catch(()=>{/* The SVG outline is the fallback. */});
   // Prepare only the initial mesh during idle time. An immediate swipe can
   // use the baked map and outline before the 3D preview is available.
   const prepare=()=>{

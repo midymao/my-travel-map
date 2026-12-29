@@ -38,6 +38,7 @@
         </g>
       </svg>
       <svg class="relief" viewBox="30 -34 944 655" preserveAspectRatio="none" aria-label="中国省级旅行足迹" role="img">
+        <defs></defs>
         <g class="sockets" aria-hidden="true"></g>
         <g class="faces"></g>
         <g class="points"></g>
@@ -130,7 +131,9 @@
   .faces :global(.sunlit) { fill:url(#pearl);stroke:#fff7dc;opacity:0;filter:drop-shadow(0 3px #91897e) drop-shadow(0 7px 3px #02050acc); }
   .points :global(circle) { fill:#edf2f5cc;stroke:#111a2366;stroke-width:1; }
   .points :global(circle.selected) { fill:#fff7e4;stroke:#906d42; }
-  .points :global(circle.hovered) { r:5.5px;fill:#fff2d6; }
+  .points :global(circle.hovered) { fill:#fff2d6; }
+  .points :global(circle.hovered:not(.compact)) { r:5.5px; }
+  .points :global(circle.compact) { stroke-width:.65; }
   aside { position:relative;z-index:2;align-self:center;min-width:0; }
   .plate {
     position:relative;width:100%;height:clamp(122px,29svh,350px);
@@ -144,13 +147,12 @@
   .plate canvas { cursor:grab;touch-action:none; }
   .plate canvas:active { cursor:grabbing; }
   .plate canvas:focus-visible { outline:1px solid #d6c6a6;outline-offset:-3px; }
-  .plate[data-ready] .engraving,.plate:not([data-ready]) canvas { opacity:0; }
+  .plate[data-ready] .engraving,.plate:not([data-ready]) canvas { visibility:hidden; }
   .plate :global(img) {
     position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
     pointer-events:none;
   }
   .plate[data-still] .engraving,.plate[data-ready] :global(img) {display:none}
-  .plate[data-still] canvas {transition:none}
   .engraving { fill:url(#steel);stroke:#d9e1e4;filter:drop-shadow(0 7px 3px #0009); }
   .engraving path { vector-effect:non-scaling-stroke;stroke-width:.8; }
   .prev,.next,.veil,.progress {display:none}
@@ -170,7 +172,8 @@
   .leader path { fill:none;stroke:#f2dfbc;stroke-opacity:.78;stroke-width:1; }
   .leader circle { fill:#fff2ce;stroke:#69593f; }
   @media (prefers-reduced-motion:no-preference) {
-    .plate canvas {transition:opacity .28s ease-out}
+    .plate :global(img) {animation:show-model .24s ease-out}
+    @keyframes show-model {from {opacity:0;transform:translateY(5%)}}
     .engraving {transition:opacity .24s ease-out}
     nav :global(button) { transition:color .18s; }
     .points :global(circle) { transition:r .22s ease,fill .3s,stroke .3s; }

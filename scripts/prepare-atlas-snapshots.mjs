@@ -32,18 +32,23 @@ try {
   await page.waitForSelector(".relief .lit", {state:"attached"});
   // Capture in map coordinates. Rotation and the active province stay interactive.
   await page.addStyleTag({content:`
-    html,body { background:transparent!important }
+    html,body { background:transparent!important;scrollbar-gutter:auto!important;overflow:hidden!important }
     body * {visibility:hidden!important}
     .bedrock,.relief,.bedrock *,.relief * {visibility:visible!important}
     .atlas,.layout,.terrain,.stage,.journey {transform:none!important;opacity:1!important;
       position:static!important;overflow:visible!important;background:none!important}
-    .bedrock,.relief {position:fixed!important;inset:0!important;width:100%!important;height:100%!important;transform:none!important}
+    .bedrock,.relief {position:fixed!important;inset:0!important;width:1500px!important;height:940px!important;transform:none!important}
     .relief .region {transform:none!important}
     .points,.sunlit {display:none!important}
   `});
   await page.evaluate(async()=>{
     for (const svg of document.querySelectorAll(".bedrock,.relief")) {
       svg.setAttribute("viewBox","-100 -160 1500 940");
+      const matrix=svg.getScreenCTM();
+      if(!matrix || matrix.a!==1 || matrix.d!==1 ||
+         matrix.b!==0 || matrix.c!==0 || matrix.e!==100 || matrix.f!==160){
+        throw Error("Misaligned "+svg.getAttribute("class")+": "+DOMMatrix.fromMatrix(matrix));
+      }
     }
     await Promise.all(Array.from(document.querySelectorAll(".atlas image[href]"), image=>image.decode()));
   });
@@ -64,10 +69,13 @@ try {
       width:700px!important;height:580px!important;filter:none!important;opacity:1!important}
   `});
   await page.evaluate(()=>document.querySelector(".hero").dispatchEvent(new Event("atlas-enter")));
-  await page.waitForSelector('.plate[data-ready="410000"]',{state:"attached"});
-  await page.waitForTimeout(600);
-  const still=await page.screenshot({omitBackground:true,clip:{x:0,y:0,width:700,height:580}});
-  await sharp(still).resize(700).webp({quality:94}).toFile("public/data/atlas-snapshot-410000.webp");
+  for(const code of await page.locator("[data-province]").evaluateAll(buttons=>buttons.map(b=>b.dataset.province))){
+    await page.locator(`[data-province="${code}"]`).evaluate(button=>button.click());
+    await page.waitForSelector(`.plate[data-ready="${code}"]`,{state:"attached"});
+    await page.waitForTimeout(450);
+    const still=await page.screenshot({omitBackground:true,clip:{x:0,y:0,width:700,height:580}});
+    await sharp(still).resize(700).webp({quality:94}).toFile(`public/data/atlas-snapshot-${code}.webp`);
+  }
 } finally {
   await browser.close();
 }

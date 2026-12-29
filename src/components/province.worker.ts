@@ -16,6 +16,33 @@ import {sculptQinghai} from "./qinghai";
 import {sculptTibet} from "./tibet";
 import {sculptHongKong} from "./hongKong";
 
+// In the small standalone model, isolated cells extrude into tall needles.
+// Filter before downsampling so both mesh resolutions keep the same islands.
+// The map itself uses the full vector coastline.
+function removeTinyFragments(grid:Uint8Array){
+  const width=grid[0], land=grid.subarray(4);
+  const seen=new Uint8Array(land.length);
+  const queue:number[]=[];
+  function visit(i:number){
+    if(land[i] && !seen[i]){
+      seen[i]=1;
+      queue.push(i);
+    }
+  }
+  for(let i=0;i<land.length;i++){
+    if(!land[i] || seen[i])continue;
+    queue.length=0;
+    visit(i);
+    for(const cell of queue){
+      visit(cell-width);
+      visit(cell+width);
+      if(cell%width>0)visit(cell-1);
+      if(cell%width<width-1)visit(cell+1);
+    }
+    if(queue.length<16)for(const cell of queue)land[cell]=0;
+  }
+}
+
 // Adjacent land cells share a corner height. Only exposed edges need a cut face.
 function geometry(grid:Uint8Array, code:string) {
   const sculpt=code==="310000" ? sculptShanghai : code==="120000" ? sculptTianjin :
@@ -101,6 +128,7 @@ export type MeshBuffers=ReturnType<typeof geometry>;
 export type TerrainBuffers={full:MeshBuffers;preview:MeshBuffers};
 self.onmessage=({data:{grid,code}})=>{
   try {
+    removeTinyFragments(grid);
     const buffers={full:geometry(grid,code),preview:geometry(previewGrid(grid),code)};
     const transfer=Object.values(buffers).flatMap(m=>Object.values(m).map(a=>a.buffer));
     self.postMessage({code,buffers},{transfer});

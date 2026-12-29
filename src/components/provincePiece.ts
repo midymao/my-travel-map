@@ -46,7 +46,6 @@ export function createPiece(canvas:HTMLCanvasElement) {
   let targetX=0,targetY=0,rx=0,ry=0,phase=0;
   let amplitude=25*Math.PI/180;
   let angle=0, swing=0;
-  let fade:Animation|undefined;
   const cache=new Map<string,BufferGeometry>();
   const previews=new Map<string,BufferGeometry>();
   function cached(key:string,buffers:MeshBuffers){
@@ -74,19 +73,10 @@ export function createPiece(canvas:HTMLCanvasElement) {
   let pending: {code:string;buffers:TerrainBuffers}|undefined;
   function draw(now:number){
     frame=0;
-    if(pending && visible && !document.hidden && fade?.playState!=="running"){
+    if(pending && visible && !document.hidden){
       const {code,buffers}=pending;
       pending=undefined;
-      const entering=!!active && code!==active && motion.matches;
-      fade?.cancel();
-      fade=undefined;
       if(code!==active)swap(code,buffers);
-      if(entering){
-        fade=canvas.animate([
-          {opacity:0,transform:"translateY(12%)"},
-          {opacity:1,transform:"translateY(0)"}
-        ],{duration:440,easing:"cubic-bezier(.2,.75,.25,1)"});
-      }
     }
     if(!visible || document.hidden || !active)return;
     const spin=motion.matches && pointer===-1;
@@ -184,13 +174,7 @@ export function createPiece(canvas:HTMLCanvasElement) {
   }
   new ResizeObserver(resize).observe(canvas);
   document.addEventListener('visibilitychange',request);
-  motion.addEventListener('change',()=>{
-    if(!motion.matches && (disposableModel(landmark) ||
-      pending?.code==="610000" || pending?.code==="140000" || pending?.code==="210000" || pending?.code==="130000" || pending?.code==="410000" ||
-      pending?.code==="370000" || pending?.code==="440000" || pending?.code==="620000" ||
-      pending?.code==="630000" || pending?.code==="540000" || pending?.code==="810000"))fade?.cancel();
-    request();
-  });
+  motion.addEventListener('change',request);
   canvas.onpointerdown=e=>{
     if(e.button!==0 || e.pointerType==="touch" || mobile.matches)return;
     pointer=e.pointerId;x=e.clientX;y=e.clientY;canvas.setPointerCapture(pointer);
@@ -232,8 +216,6 @@ export function createPiece(canvas:HTMLCanvasElement) {
       visible=value;
       if(!visible){
         pending=undefined;
-        fade?.cancel();
-        fade=undefined;
         rx=ry=0;
         clearTimeout(resume);
         cancelAnimationFrame(frame);
@@ -245,22 +227,7 @@ export function createPiece(canvas:HTMLCanvasElement) {
     },
     set(code:string,buffers:TerrainBuffers){
       if((pending?.code ?? active)===code)return;
-      if(code===active){
-        pending=undefined;
-        fade?.cancel();
-        fade=undefined;
-        request();
-        return;
-      }
-      const firstRequest=!pending;
-      pending={code,buffers};
-      if(plate.dataset.ready && firstRequest && visible && motion.matches){
-        const {opacity,transform}=getComputedStyle(canvas);
-        fade?.cancel();
-        fade=canvas.animate([{opacity,transform},{opacity:0,transform}],
-          {duration:155,easing:"ease-out",fill:"forwards"});
-        fade.onfinish=request;
-      }
+      pending=code===active?undefined:{code,buffers};
       request();
     }
   };
