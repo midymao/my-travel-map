@@ -19,8 +19,7 @@
     "three": "^0.186.1",
     "three-conic-polygon-geometry": "2.1.3",
     "three-slippy-map-globe": "^1.0.6",
-    "topojson-client": "^3.1.0",
-    "world-atlas": "^2.0.2"
+    "topojson-client": "^3.1.0"
   },
   "devDependencies": {
     "heic-decode": "^2.1.0"

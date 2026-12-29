@@ -1,6 +1,8 @@
 # build output
 dist/
 .preview-*/
+# Local source photographs and retired artwork
+/.local-assets/
 # generated types
 .astro/
 

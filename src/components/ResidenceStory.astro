@@ -160,13 +160,6 @@ const { page } = Astro.props;
       animate(quote.querySelector('.quote-inner'), [
         { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' },
       ], { duration: hasArt ? 1400 : 1750, delay: hasArt ? 800 : 250, easing: paperEasing }),
-      ...[...quote.querySelectorAll('.quote-art')].map((art, index) => animate(art, [
-        { opacity: 0, clipPath: 'inset(0 100% 0 0)' },
-        { opacity: getComputedStyle(art).opacity, clipPath: 'inset(0 0% 0 0)' },
-      ], { duration: 1300, delay: 650 + index * 400, easing: revealEasing })),
-      ...[...quote.querySelectorAll('.mountain-line')].map((line, index) => animate(line, [
-        { strokeDashoffset: 1 }, { strokeDashoffset: 0 },
-      ], { duration: 1200, delay: 700 + index * 65, easing: revealEasing })),
       animate(quote.querySelector('blockquote'), [{ opacity: 0 }, { opacity: 1 }], { duration: 1100, delay: hasArt ? 1050 : 450 }),
       animate(quote.querySelector('.quote-credit'), [{ opacity: 0 }, { opacity: 1 }], { duration: 900, delay: hasArt ? 1500 : 1000 }),
     ]);

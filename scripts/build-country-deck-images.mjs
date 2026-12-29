@@ -4,7 +4,7 @@ import { mkdir, stat, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('../public/images/countries/', import.meta.url));
+const root = fileURLToPath(new URL('../.local-assets/images/countries/', import.meta.url));
 let originalBytes = 0;
 let outputBytes = 0;
 const selected = {

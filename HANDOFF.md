@@ -48,8 +48,7 @@ GitHub、Cloudflare 和 Codex 的账号登录需要在新电脑重新完成。
 | 国家和中国省级高亮 | src/components/HighlightLayer.ts、src/components/globeHighlights.ts |
 | 瓦片、缓存与下载优先级 | src/components/SurfaceTiles.ts、TileViewCache.ts、TileImageCache.ts、TilePriority.ts |
 | 地球球面拾取优化 | src/components/globePicking.ts |
-| 图册数据及照片到城市的对应 | src/data/countryAlbums.ts |
-| 图册排布、切换与动效 | src/components/CountryAlbums.astro、CountryPhotoDeck.astro、photoDeckState.ts |
+| 中国立体地图及省份交互 | src/components/ChinaRelief.astro、chinaRelief.ts |
 | 居住地介绍、引言与文章 | src/data/residencePages.ts |
 | 居住地页面模板 | src/components/ResidenceStory.astro |
 | 居住地路由 | src/pages/residence/[region].astro |
@@ -61,10 +60,11 @@ GitHub、Cloudflare 和 Codex 的账号登录需要在新电脑重新完成。
 
 ## 图片与原始素材
 
-- public/images/countries/ 保存首页国家叠照片图册的素材。
-- public/images/countries/_optimized/ 保存较大 WebP，_previews/ 保存首页用的 640、900 宽度版本。
+- .local-assets/ 是本机素材目录，Git 忽略此目录，网站构建无需这些文件。迁移电脑时需单独备份。可将 C:/dev/backups/travel-map-assets-ab3742f/public/ 下的 images/ 和 textures/ 复制到 .local-assets/ 恢复本次归档。
+- .local-assets/images/countries/ 保存旧国家图册原片、_optimized/ 和 _previews/。制作脚本 build-country-deck-images.mjs 在此读写。
+- .local-assets/images/loading-collage/ 保存拼贴原片。首页加载只使用 public/images/ 下的 loading-collage-30-desktop.webp 和 loading-collage-30-portrait.webp。
 - public/images/places/ 用于城市图片，具体对应关系见 placeImages.ts。
-- public/images/residences/ 保存四个居住地首图、原图、艺术背景和首图 800、1200、1600 宽度 WebP。
+- public/images/residences/ 保存当前艺术背景和首图 800、1200、1600 宽度 WebP。原图及旧设计在 .local-assets/images/residences/。
 - public/textures/earth-day-8k.jpg 用于桌面地球，earth-day-4k.webp 用于手机地球。
 - 原照片替换后，需要同时更新页面正在引用的压缩版本。只替换原始 JPG 不会自动更新现有 WebP。
 - public 下现有照片和素材随 Git 仓库保存。聊天附件、微信临时目录中的照片需自行另行备份。
@@ -78,12 +78,8 @@ GitHub、Cloudflare 和 Codex 的账号登录需要在新电脑重新完成。
 - 地球全天显示白天，海洋保留纹理。中国显示选定省界，不画国境线。
 - 城市定位采用国家级尺度，允许手动再近一档，避免进入城市街道尺度。
 - 滚轮缩放需 Ctrl 或 Command，已增强缩放步长与惯性。拖动旋转有惯性。
-- 手机地图单指任意方向旋转，双指缩放。右侧边缘允许翻页，底部提供图册跳转入口。
-- 手机首页先显示内容，地球在页面内加载。桌面首页使用加载画面。
-- 国家图册桌面两列、手机竖屏一列。照片无相纸边框，圆角堆叠。
-- 图册先点击展开，选择背图可使其成为封面，再点封面进入对应城市。
-- 收起图册时保留用户最后选择的封面。一个地点的所有照片进入同一地点。
-- 首页只显示已配置照片的国家图册。首页封面组合和二级城市照片分别管理。
+- 手机地图支持单指旋转和双指缩放。首页地球下方是中国立体地图。
+- 首页通过 HomeLoading 显示加载进度，手机和桌面分别使用竖版和横版拼贴背景。
 - 居住地页面采用英文主标题、中文副标题与渐隐首图，下接介绍、艺术引言条带和正文。
 - 居住地入场动画等待首图及引言背景解码后播放，失败或超过 10 秒会放行。
 - 河南为第一篇正式文章。全文位于 residencePages.ts，按用户最终版本保留措辞。
@@ -96,7 +92,6 @@ GitHub、Cloudflare 和 Codex 的账号登录需要在新电脑重新完成。
 ## 待办与验证边界
 
 - Yearly 页面继续留空，其他居住地正文仍有占位内容。
-- 手机图册的深炭灰背景、扩大照片及更明显叠层曾讨论过，尚未实施。
 - 多项手机优化已通过构建和结构检查，真实 iPhone 上的加载耗时与手感仍以真机为准。
 - 云雷纹曾因单独使用 contrast(1.6) 而被滤白。不要恢复该滤镜组合。
 - 不要把代码构建通过等同于视觉验收，手机样式尤其需要截图或真机检查。
