@@ -223,6 +223,40 @@ test('overlapping Hungary and Serbia views retain uploaded meshes through a coar
   }
 });
 
+test('high zoom loads both sides of the date line and uploads the current destination first', async () => {
+  const before = globalThis.requestAnimationFrame, cancel = globalThis.cancelAnimationFrame;
+  const frames = [], requests = [], uploads = [];
+  globalThis.requestAnimationFrame = fn => frames.push(fn);
+  globalThis.cancelAnimationFrame = () => {};
+  const tiles = new SurfaceTiles(100.06, {
+    day: new Texture(), anisotropy: 1, order: -70, reduceMotion: true,
+    canUpload: () => true, uploadBudget: 1,
+    rank: tile => tile.x === 0 ? 10 : 0,
+    loadImage: async url => { requests.push(url); return { url }; },
+    uploadTexture: texture => uploads.push(texture.image.url),
+  }, { minLevel: 8, maxLevel: 8 });
+  tiles.tileUrl = (x, y) => x + '/' + y;
+  const camera = new PerspectiveCamera(45, 1.5, .1, 2000);
+  try {
+    for (const lng of [179.99, -179.99]) {
+      camera.position.setFromSphericalCoords(122, 107.8 * Math.PI / 180, lng * Math.PI / 180);
+      camera.lookAt(0, 0, 0);
+      tiles.updatePov(camera);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.ok(requests.some(url => url.startsWith('255/')));
+    assert.ok(requests.some(url => url.startsWith('0/')));
+    assert.equal(new Set(requests).size, requests.length);
+    frames.shift()();
+    assert.equal(uploads.length, 1);
+    assert.match(uploads[0], /^0\//);
+  } finally {
+    tiles.dispose();
+    globalThis.requestAnimationFrame = before;
+    globalThis.cancelAnimationFrame = cancel;
+  }
+});
+
 test('tile engine uses the shared async loader, retries failures, and drops late results after disposal', async () => {
   const originalRequest = globalThis.requestAnimationFrame, originalCancel = globalThis.cancelAnimationFrame;
   const originalNow = Date.now;

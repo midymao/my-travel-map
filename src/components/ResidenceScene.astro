@@ -3,7 +3,7 @@ const { slug } = Astro.props;
 const src = `/images/residences/${slug}-scene.png`;
 ---
 
-<img class="residence-scene crayon-art" src={src} style={`mask-image: url(${src})`} alt="" />
+<img class="residence-scene crayon-art" loading={Astro.url.pathname === "/" ? "lazy" : undefined} src={src} style={`mask-image: url(${src})`} alt="" />
 
 <style>
   .residence-scene {

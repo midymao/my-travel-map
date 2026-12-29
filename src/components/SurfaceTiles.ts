@@ -2,6 +2,7 @@ import { Camera, Mesh, Object3D, Texture, Vector3 } from 'three';
 import SlippyMapGlobe from './vendor/CachedSlippyMapGlobe.js';
 import type { ConfigOptions } from 'three-slippy-map-globe';
 import { createSurfaceMaterial } from './earthSurface';
+import type { TileAddress } from './countryTilePlan';
 
 interface SurfaceOptions {
   day: Texture;
@@ -13,12 +14,15 @@ interface SurfaceOptions {
   loadImage?: (url: string) => Promise<HTMLImageElement>;
   uploadTexture?: (texture: Texture) => void;
   uploadBudget?: number;
+  rank?: (address: TileAddress) => number;
+  detailTile?: boolean;
 }
 
 /** Ordered, fading tiles; low and high LODs never compete in the depth buffer. */
 export class SurfaceTiles extends SlippyMapGlobe {
   private pending: Mesh[] = [];
   private uploadFrame = 0;
+  private reorder = false;
   private surface: SurfaceOptions;
   private tileRadius: number;
   private eyeDirection = new Vector3();
@@ -86,6 +90,7 @@ export class SurfaceTiles extends SlippyMapGlobe {
           object.userData.surfaceDisposed = true;
         });
         this.pending.push(object);
+        this.reorder = true;
         this.surface.onResidencyChange?.();
         this.scheduleUploads();
       } else {
@@ -104,6 +109,17 @@ export class SurfaceTiles extends SlippyMapGlobe {
       if (this.visible && this.surface.canUpload()) {
         let budget = this.surface.uploadBudget ?? 2;
         const deadline = performance.now() + 3;
+        const rank = this.surface.rank;
+        if (this.reorder && rank && this.pending.length > 1) {
+          // Images from an interrupted flight may finish before the new view.
+          const score = (mesh: Mesh) => {
+            const tile = mesh.userData.tileAddress;
+            return tile && !mesh.userData.surfaceDisposed
+              ? (tile.level === this.level ? 10000 : 0) + rank(tile) : -1;
+          };
+          this.pending.sort((a, b) => score(b) - score(a));
+        }
+        this.reorder = false;
         while (budget > 0 && this.pending.length) {
           const object = this.pending.shift()!;
           if (object.userData.surfaceDisposed) continue;
@@ -115,7 +131,7 @@ export class SurfaceTiles extends SlippyMapGlobe {
           const previous = object.material as any;
           const texture = previous.map as Texture;
           texture.anisotropy = this.surface.anisotropy;
-          const material = createSurfaceMaterial(this.surface.day, texture);
+          const material = createSurfaceMaterial(this.surface.day, texture, this.surface.detailTile);
           // Keep a map reference for the upstream resource disposer.
           (material as any).map = texture;
           // Culled tiles should already be GPU-resident when rotation reveals them.
@@ -149,6 +165,7 @@ export class SurfaceTiles extends SlippyMapGlobe {
 
   override updatePov(camera: Camera) {
     super.updatePov(camera);
+    this.reorder = true;
     // The upstream LOD setter toggles depthWrite. Our layer order and alpha
     // compositing replace that policy, including for previously loaded tiles.
     for (const child of this.children) {

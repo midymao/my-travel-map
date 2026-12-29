@@ -177,6 +177,19 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     transition:transform .65s cubic-bezier(.2,.75,.2,1),box-shadow .5s;
     pointer-events:none;
   }
+  .print[data-state] {
+    display:grid;place-content:center;
+    background:radial-gradient(ellipse at top left,#253340,#10151c 78%);
+    color:#e5ded1;font:13px/1.6 system-ui;letter-spacing:.12em;
+  }
+  .print[data-state="loading"]::before {
+    content:"";justify-self:center;width:17px;height:17px;margin-bottom:12px;
+    border:1px solid #eee9de40;border-top-color:#eee9de;border-radius:50%;
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .print[data-state="loading"]::before { animation:photo-loading 1s linear infinite; }
+  }
+  @keyframes photo-loading { to { rotate:360deg; } }
   /* Separate drift from the pointer-driven transform so hover keeps its phase. */
   @media (prefers-reduced-motion:no-preference) {
     .hero[data-country-scene] .print {
@@ -647,7 +660,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
   }
   .hero[data-touch-scene] .scene-photo::before {
     content:"";position:absolute;inset:0;border:3px solid #eee9de;border-radius:5px;
-    background:var(--preview) center/cover;opacity:var(--reveal,0);
+    background:#18232e var(--preview,none) center/contain no-repeat;opacity:var(--reveal,0);
     transform:scale(calc(.94 + .06 * var(--reveal,0)));
     pointer-events:none;
   }
@@ -895,15 +908,14 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
 <script>
   import Globe from "globe.gl";
   import { setupPhotoTilt } from "./photoTilt.mjs";
-  import cityCardPreviews from "../data/cityCardPreviews.json";
   import { ImageLoader, TextureLoader, TOUCH, Quaternion, Vector3 } from "three";
   import { SurfaceTiles } from "./SurfaceTiles";
   import { TileImageCache, waitForPreloadIdle } from "./TileImageCache";
   import { TilePriority } from "./TilePriority";
-  import { countryTilePlan, overviewTilePlan } from "./countryTilePlan";
+  import { countryTilePlan, overviewTilePlan, destinationTiles, detailRadius, detailCutoff, detailScale, type TileAddress } from "./countryTilePlan";
   import { createSurfaceMaterial } from "./earthSurface";
   import { useGlobeSpherePicking } from "./globePicking";
-  import { HighlightLayer } from "./HighlightLayer";
+  import { HighlightLayer, type PreparedFill } from "./HighlightLayer";
   import { createGlobeStars } from "./globeStars";
   import { buildHighlightPolygons, clickableCountryCode, isProvinceHighlight } from "./globeHighlights";
   import { feature } from "topojson-client";
@@ -1173,7 +1185,9 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     const FLY_MS = reduceMotion ? 0 : 1800;
 
     // 先创建渲染器，按真实 GPU 上限选择贴图尺寸。
-    const world = new Globe(el)
+    // The camera owns the intro. Scaling just the sphere would leave the
+    // independently rendered borders floating in space on the first frame.
+    const world = new Globe(el, { animateIn: false })
       .width(el.clientWidth)
       .height(el.clientHeight)
       .backgroundColor("rgba(0,0,0,0)");
@@ -1215,40 +1229,52 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       loadStage(`Loading the map and boundaries · ${baseComplete} / 3 ready`);
       return result;
     });
-    const [dayTexture, topo, chinaProvinces] = await Promise.all([
-      loadDayTexture(),
-      fetch("/data/home-countries.json").then((r) => {
-        if (!r.ok) throw new Error(`国家边界加载失败：HTTP ${r.status}`);
-        return r.json();
-      }),
-      fetch("/data/china-provinces.geo.json").then((r) => {
-        if (!r.ok) throw new Error(`省级边界加载失败：HTTP ${r.status}`);
-        return r.json();
-      }).then(data => data.features).catch(err => {
-        console.warn("[globe] 中国省级高亮暂不可用", err);
-        return [];
-      }),
-    ].map(baseReady));
-
-    const material = createSurfaceMaterial(dayTexture);
+    // Build the boundaries while the full-resolution texture is downloading.
+    const countriesReady = baseReady(fetch("/data/home-countries.json").then((r) => {
+      if (!r.ok) throw new Error(`国家边界加载失败：HTTP ${r.status}`);
+      return r.json();
+    }));
+    const provincesReady = baseReady(fetch("/data/china-provinces.geo.json").then((r) => {
+      if (!r.ok) throw new Error(`省级边界加载失败：HTTP ${r.status}`);
+      return r.json();
+    }).then(data => data.features).catch(err => {
+      console.warn("[globe] 中国省级高亮暂不可用", err);
+      return [];
+    }));
 
     // Country outlines plus selected Chinese provinces; China has no national outline.
     const countryByNumeric = new Map();
     countries.forEach((c) => {
       if (c.numeric) countryByNumeric.set(c.numeric, c);
     });
-    const isVisited = (f) => countryByNumeric.has(Number(f.id));
-    const visitedFeatures = feature(
-      topo,
-      topo.objects.countries,
-    ).features.filter(isVisited);
+    async function prepareHighlights() {
+      const [topo, provinces] = await Promise.all([countriesReady, provincesReady]);
+      const allFeatures = feature(topo, topo.objects.countries).features;
+      // Match before filtering because islands can share a country's numeric ID.
+      const prepared = new Map<(typeof allFeatures)[number], PreparedFill[]>();
+      for (const fill of (topo.fills ?? []) as PreparedFill[]) {
+        const country = allFeatures[fill.country];
+        const parts = prepared.get(country) ?? [];
+        parts[fill.part] = fill;
+        prepared.set(country, parts);
+      }
+      const visited = allFeatures.filter(f => countryByNumeric.has(Number(f.id)));
+      const polygons = buildHighlightPolygons(visited, countryByNumeric, provinces);
+      return {
+        visitedFeatures: visited,
+        highlightPolygons: polygons,
+        highlights: new HighlightLayer(polygons, countryByNumeric, reduceMotion, prepared),
+      };
+    }
+    const [dayTexture, { visitedFeatures, highlightPolygons, highlights }] = await Promise.all([
+      baseReady(loadDayTexture()), prepareHighlights(),
+    ]);
+    const material = createSurfaceMaterial(dayTexture);
 
     let selectedCode = null;
     let tilesOn = false;
-    const highlightPolygons = buildHighlightPolygons(visitedFeatures, countryByNumeric, chinaProvinces);
     const china = visitedFeatures.find(f => Number(f.id) === 156);
     const hasAtlas = () => !!root.closest("[data-atlas]");
-    const highlights = new HighlightLayer(highlightPolygons, countryByNumeric, reduceMotion);
     world.scene().add(highlights);
     let resumeTimer;
 
@@ -1286,6 +1312,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     // 渲染质量
     const displayRatio = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(displayRatio);
+    let viewportWidth = el.clientWidth;
+    let viewportHeight = el.clientHeight;
     let frameSeconds = 1 / 60;
     let previousRender = 0;
     let stalledFrames = 0;
@@ -1344,6 +1372,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
       reduceMotion,
       canUpload: () => !cameraBusy(),
+      rank: (tile: TileAddress) => priorities.rank(tile),
       loadImage: loadTileImage,
       uploadTexture: (texture: Texture) => {
         const started = recordTileWork ? performance.now() : 0;
@@ -1358,12 +1387,12 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       { minLevel: overviewLevel, maxLevel: overviewLevel },
     );
     overview.curvatureResolution = 1;
-    const satellite = new SurfaceTiles(100.06,
-      { ...surfaceOptions, order: -70, uploadBudget: 1 }, { maxLevel: 17 });
+    const satellite = new SurfaceTiles(detailRadius,
+      { ...surfaceOptions, order: -70, uploadBudget: 1, detailTile: true }, { maxLevel: 17 });
     satellite.residentTiles = new Map();
     satellite.residentTileLimit = coarse ? 512 : 2048;
     satellite.curvatureResolution = 0.75;
-    satellite.thresholds = Array.from({ length: 24 }, (_, i) => (coarse ? 16 : 32) / 2 ** i);
+    satellite.thresholds = Array.from({ length: 24 }, (_, i) => detailScale(coarse) / 2 ** i);
     satellite.visible = false;
     world.scene().add(satellite);
     overview.visible = false;
@@ -1374,6 +1403,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     const eyePosition = new Vector3();
     globeScene.onBeforeRender = (_renderer, _scene, camera) => {
       camera.getWorldPosition(eyePosition);
+      highlights.updateBorders(camera, viewportHeight);
       overview.updateHorizonVisibility(eyePosition, occluderRadius);
       satellite?.updateHorizonVisibility(eyePosition, occluderRadius);
     };
@@ -1381,7 +1411,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     let entered = false;
     let introComplete = false;
     let introTimer: ReturnType<typeof setTimeout>;
-    let priorityTiles = [];
+    let priorityTiles: TileAddress[] = [];
     const backgroundAbort = new AbortController();
     const pauseBackground = () =>
       !introComplete || cameraBusy() || performance.now() < detailAfter + 650 || document.hidden;
@@ -1407,7 +1437,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         root.dataset.tileMotion = moving ? "moving" : "settled";
         if (moving) return;
         const started = recordTileWork ? performance.now() : 0;
-        priorities.update(world.camera());
+        priorities.update(world.camera(), [], priorityTiles.length > 0);
+        priorityTiles = [];
         overview.visible = true;
         if (!tilesOn) overview.tileUrl = TILE_URL;
         overview.updatePov(world.camera());
@@ -1416,7 +1447,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         root.dataset.surface = "satellite";
         root.dataset.overviewTiles = String(overview.loadedTileCount);
         root.dataset.detailTiles = String(satellite?.loadedTileCount ?? 0);
-        const needsDetail = altNow() < 1.35;
+        const needsDetail = altNow() < detailCutoff;
         if (needsDetail) {
           satellite.visible = true;
           if (!satellite.tileUrl) satellite.tileUrl = TILE_URL;
@@ -1736,6 +1767,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     const photo = story.querySelector<HTMLAnchorElement>("a")!;
     const route = exhibit.querySelector(".route path")!;
     const arrival: Animation[] = [];
+    let desktopArrival: Animation | undefined;
     function stopArrival() {
       for (const animation of arrival) animation.cancel();
       arrival.length = 0;
@@ -1820,13 +1852,13 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (amount === 1 && framing !== 1) schedulePasses();
       framing = amount;
       const cam = world.camera();
-      const lift = phonePortrait.matches ? el.clientHeight * .035 : 0;
+      const w = viewportWidth, h = viewportHeight;
+      const lift = phonePortrait.matches ? h * .035 : 0;
       if (!amount) {
-        if (lift) cam.setViewOffset(el.clientWidth, el.clientHeight, 0, lift, el.clientWidth, el.clientHeight);
+        if (lift) cam.setViewOffset(w, h, 0, lift, w, h);
         else cam.clearViewOffset();
         return;
       }
-      const w = el.clientWidth, h = el.clientHeight;
       // Track the apparent limb throughout the dolly to avoid a late sideways rebound.
       const distance = Math.max(1.01, cam.position.length() / world.getGlobeRadius());
       const radius = h / (2 * Math.tan(cam.fov * Math.PI / 360) * Math.sqrt(distance ** 2 - 1));
@@ -1871,6 +1903,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       }
     }
     let routeFrame = 0;
+    const projectedStop = new Vector3();
+    const stopPoints: { id: string; surface: Vector3; x: number; y: number }[] = [];
     type Anchor = { point:Vector3; dx:number; dy:number };
     let routeAnchor: Anchor | undefined;
     function positionStops(animate = false) {
@@ -1878,17 +1912,17 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (!sceneActive() || !sceneCountry || exhibit.hidden) return;
       const cam = world.camera();
       cam.updateMatrixWorld();
-      const w = el.clientWidth, h = el.clientHeight;
+      const w = viewportWidth, h = viewportHeight;
       // Finish all layout reads before moving the markers.
       const top = story.offsetTop;
       const endX = verticalFrame ? w / 2 + photo.offsetWidth * .39 : story.offsetLeft + photo.offsetLeft + 6;
       const endY = top + photo.offsetTop + (verticalFrame ? 7 : (photo.offsetHeight - story.offsetHeight) / 2);
-      const points = sceneCountry.cities.map(city => {
-        const point = world.getCoords(city.lat, city.lng, .004);
-        const surface = new Vector3(point.x,point.y,point.z);
-        const projected = surface.clone().project(cam);
-        return {city, surface, x:(1 + projected.x) * w / 2, y:(1 - projected.y) * h / 2};
-      });
+      const points = stopPoints;
+      for (const point of points) {
+        projectedStop.copy(point.surface).project(cam);
+        point.x = (1 + projectedStop.x) * w / 2;
+        point.y = (1 - projectedStop.y) * h / 2;
+      }
       // Separate close touch targets along the line joining their projected positions.
       if (touchScene() && framing > .97) {
         for (let pass = 0; pass < 6; pass++) {
@@ -1916,11 +1950,11 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
           route.setAttribute("d", `M${x} ${y} H${elbow} L${endX - 20} ${endY} H${endX}`);
         }
       }
-      for (const {city,x,y,surface} of points) {
-        const marker = markers.get(city.id)!;
+      for (const {id,x,y,surface} of points) {
+        const marker = markers.get(id)!;
         marker.style.translate = `${x}px ${y}px`;
-        if (city.id === currentStop) {
-          const projected = surface.clone().project(cam);
+        if (id === currentStop) {
+          const projected = projectedStop.copy(surface).project(cam);
           const target = {point:surface,dx:x-(1+projected.x)*w/2,dy:y-(1-projected.y)*h/2};
           const from = routeAnchor;
           if (!animate || !from) {
@@ -1960,10 +1994,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       print.style.setProperty("--light-y", y * 100 + "%");
     });
     const sceneSource = city => cardPhotoUrl(city.image.src) + "?v=20261227";
-    function scenePreview(city) {
-      const name = decodeURIComponent(cardPhotoUrl(city.image.src).split("/").pop()!);
-      return cityCardPreviews[name];
-    }
     let sceneRequest = 0;
     let swipe: {id:number;x:number;y:number;start:number;width:number;next?:string;locked?:boolean;fraction:number} | undefined;
     let swipeAnimation: Animation | undefined;
@@ -1994,18 +2024,50 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       return entry;
     }
     const firstStop=country=>country.cities.find(city=>city.id==="sydney")??country.cities[0];
+    // Reserve a short head start for the active photo. Preserve the map's
+    // independent suspension while the drawer or atlas covers the globe.
+    let photoHold = 0;
+    function syncTileRequests() {
+      imageCache.setSuspended(!!photoHold || root.hasAttribute("data-atlas-covered") ||
+        (coarse && !!countryDrawer?.classList.contains("is-open")));
+    }
+    function prioritisePhoto(done?: Promise<void>) {
+      clearTimeout(photoHold);
+      photoHold = 0;
+      if (done) {
+        const release = () => {
+          if (photoHold === timer) prioritisePhoto();
+        };
+        const timer = photoHold = window.setTimeout(release, 850);
+        void done.then(release);
+      }
+      syncTileRequests();
+    }
+    async function warmNeighbours(request: number, direction: number) {
+      if (navigator.connection?.saveData) return;
+      // Follow the swipe direction first. Stop when a newer selection takes over.
+      const list = sceneCountry.cities;
+      const index = list.findIndex(city => city.id === currentStop);
+      for (let step = 1; step < list.length; step++) {
+        if (request !== sceneRequest || document.hidden || backgroundAbort.signal.aborted) return;
+        const offset = Math.ceil(step / 2) * (step % 2 ? 1 : -1) * (direction > 0 ? -1 : 1);
+        const next = list[(index + offset + list.length) % list.length];
+        if (next.image) await scenePhoto(next).done;
+      }
+    }
     let intentTimer=0;
     root.querySelectorAll<HTMLButtonElement>("[data-country-btn]").forEach(button=>{
-      const warm=()=>{
+      const warm = (foreground = false) => {
         const country=countries.find(c=>c.code===button.dataset.countryBtn);
         const city=country && firstStop(country);
-        if(city?.image && !navigator.connection?.saveData)scenePhoto(city);
+        if (city?.image && !navigator.connection?.saveData) scenePhoto(city, foreground);
       };
       button.addEventListener("pointerenter",e=>{
         if(e.pointerType==="mouse")intentTimer=window.setTimeout(warm,100);
       });
       button.addEventListener("pointerleave",()=>clearTimeout(intentTimer));
-      button.addEventListener("focus",warm);
+      button.addEventListener("focus", () => warm());
+      button.addEventListener("pointerdown", () => warm(true));
     });
     function lockSwipe(dx: number, dy: number) {
       if (!swipe) return false;
@@ -2077,7 +2139,17 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const next = adjacentStop(dx);
       if (swipe.next !== next.id) {
         swipe.next = next.id;
-        photo.style.setProperty("--preview",`url("${sceneSource(next)}") center/cover, url("${scenePreview(next)}")`);
+        photo.style.removeProperty("--preview");
+        if (next.image) {
+          const drag = swipe;
+          const target = scenePhoto(next,true);
+          const reveal = () => {
+            if (target.ready && swipe === drag && drag.next === next.id)
+              photo.style.setProperty("--preview",`url("${target.image.src}")`);
+          };
+          if (target.ready) reveal();
+          else void target.done.then(reveal);
+        }
       }
       if (reduceMotion) return;
       const fraction = Math.max(-1,Math.min(1,dx / swipe.width));
@@ -2131,7 +2203,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     });
     function selectStop(city, swipeDirection = 0) {
       if (currentStop === city.id) return;
-      const animateStop = !!currentStop && touchScene() && !reduceMotion && framing === 1;
+      const changingStop = !!currentStop;
+      const animateStop = changingStop && touchScene() && !reduceMotion && framing === 1;
       const request = ++sceneRequest;
       currentStop = city.id;
       const english = city.id.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
@@ -2145,24 +2218,27 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       photo.setAttribute("aria-label", "进入" + city.title);
       exhibit.querySelectorAll<HTMLButtonElement>("button").forEach(button =>
         button.setAttribute("aria-pressed", String(button.dataset.stop === city.id)));
-      if (!city.image) { print.replaceChildren(); positionStops(); return; }
+      if (!city.image) {
+        prioritisePhoto();
+        delete print.dataset.state;
+        photo.removeAttribute("aria-busy");
+        print.replaceChildren();
+        if (changingStop) positionStops();
+        return;
+      }
       const entry=scenePhoto(city,true);
+      prioritisePhoto(entry.ready ? undefined : entry.done);
       const image=entry.image;
       const ratio = String(city.image.ratio);
-      if (photo.style.getPropertyValue("--photo-ratio") !== ratio) print.replaceChildren();
       photo.style.setProperty("--photo-ratio",ratio);
       story.toggleAttribute("data-portrait",city.image.ratio < 1);
       image.alt = city.image.alt;
       image.style.objectPosition = city.image.position;
       image.fetchPriority = "high";
-      if (entry.ready && swipeDirection) {
-        print.replaceChildren(image);
-      } else if (!print.childElementCount || swipeDirection) {
-        const preview = new Image();
-        preview.alt = image.alt;
-        preview.style.objectPosition = image.style.objectPosition;
-        preview.src = scenePreview(city);
-        print.replaceChildren(preview);
+      if (!entry.ready) {
+        photo.setAttribute("aria-busy","true");
+        print.dataset.state = "loading";
+        print.textContent = "正在加载照片";
       }
       if (swipeDirection && !reduceMotion) {
         swipeAnimation = print.animate([
@@ -2172,21 +2248,23 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       }
       const display = () => {
         if (request !== sceneRequest || currentStop !== city.id) return;
-        const previous = print.lastElementChild;
-        if (previous === image) return;
-        if (previous) print.replaceChildren(previous, image);
-        else print.append(image);
-        if (previous && !reduceMotion) {
-          const preview = previous.getAttribute("src")?.startsWith("data:");
-          image.animate([{opacity:0},{opacity:1}],
-            {duration:preview ? 160 : 540,easing:"ease-in-out"}).onfinish = () => {
-              if (request === sceneRequest) previous.remove();
-            };
-        } else previous?.remove();
+        photo.removeAttribute("aria-busy");
+        if (!entry.ready) {
+          print.dataset.state = "error";
+          print.textContent = "照片加载失败，点击查看城市";
+          return;
+        }
+        const waiting = print.dataset.state === "loading";
+        delete print.dataset.state;
+        print.replaceChildren(image);
+        if (waiting && !reduceMotion) image.animate([{opacity:.6},{opacity:1}],{duration:140,easing:"ease-out"});
+        void warmNeighbours(request,swipeDirection);
       };
       if(entry.ready)display();
-      else entry.done.then(()=>{if(entry.ready)display()});
-      positionStops(animateStop);
+      else void entry.done.then(display);
+      // The flight projects the first stop before the card appears. Reading its
+      // new layout here would force a synchronous reflow on the click.
+      if (changingStop) positionStops(animateStop);
       if (!touchScene() && !reduceMotion && framing === 1) route.animate([{strokeDashoffset:1},{strokeDashoffset:0}],{duration:400});
     }
     function populateScene(country) {
@@ -2198,6 +2276,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       sceneCountry = country;
       currentStop = "";
       markers.clear();
+      stopPoints.length = 0;
       exhibit.querySelector(".markers")!.replaceChildren();
       exhibit.querySelector(".stops")!.replaceChildren();
       print.replaceChildren();
@@ -2212,12 +2291,19 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       title.querySelector("b")!.textContent = country.english;
       title.querySelector("span")!.textContent = country.name;
       for (const city of country.cities) {
+        const { x, y, z } = world.getCoords(city.lat, city.lng, .004);
+        stopPoints.push({ id: city.id, surface: new Vector3(x, y, z), x: 0, y: 0 });
         for (const selector of [".markers", ".stops"]) {
           const button = document.createElement("button");
           button.type = "button";
           button.title = city.title;
           button.dataset.stop = city.id;
           button.setAttribute("aria-label",city.title);
+          const warm = () => {
+            if (city.image && !navigator.connection?.saveData) scenePhoto(city,true);
+          };
+          button.addEventListener("pointerenter",warm);
+          button.addEventListener("focus",warm);
           button.onclick = () => selectStop(city);
           exhibit.querySelector(selector)!.append(button);
           if (selector === ".markers") markers.set(city.id, button);
@@ -2225,13 +2311,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       }
       const first=firstStop(country);
       selectStop(first);
-      const generation=sceneRequest;
-      if(first.image && !navigator.connection?.saveData)void scenePhoto(first).done.then(async()=>{
-        for(const city of country.cities){
-          if(generation!==sceneRequest || sceneCountry!==country || document.hidden)return;
-          if(city!==first && city.image)await scenePhoto(city).done;
-        }
-      });
     }
     function flyTo(pov: { lat?: number; lng?: number; altitude?: number }, ms = FLY_MS) {
       const fromFrame = framing;
@@ -2306,10 +2385,16 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         syncPicking();
       }
       updateTiles();
+      return pov;
     }
 
     // ---- 国家 / 城市的飞行与界面 ----
+    const countryViews = new Map();
     function viewFor(c) {
+      if (!countryViews.has(c.code)) countryViews.set(c.code, calculateView(c));
+      return countryViews.get(c.code);
+    }
+    function calculateView(c) {
       if (c.view) return { ...c.view, altitude: Math.max(minCountryAltitude, c.view.altitude) };
       const f = visitedFeatures.find((x) => Number(x.id) === c.numeric);
       if (!f) {
@@ -2331,6 +2416,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       controls.autoRotate = false;
     }
     function syncChips() {
+      desktopArrival?.cancel();
+      desktopArrival = undefined;
       const active = sceneActive();
       const switching = !!sceneCountry && sceneCountry.code !== selectedCode;
       const selected = countries.find((c) => c.code === selectedCode);
@@ -2344,7 +2431,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         setCountryDrawer(false);
         populateScene(selected);
         if (switching && !touchScene() && !reduceMotion && !exhibit.hidden) {
-          exhibit.animate([{opacity:0,visibility:"hidden"},{opacity:1,visibility:"visible"}],
+          desktopArrival = exhibit.animate([{opacity:0,visibility:"hidden"},{opacity:1,visibility:"visible"}],
             {delay:FLY_MS * .64,duration:480,fill:"backwards",easing:"ease-out"});
         }
       } else {
@@ -2352,6 +2439,9 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         cancelAnimationFrame(routeFrame);
         routeAnchor = undefined;
         ++sceneRequest;
+        prioritisePhoto();
+        delete print.dataset.state;
+        photo.removeAttribute("aria-busy");
         print.replaceChildren();
         clearSwipe();
         currentStop = "";
@@ -2374,6 +2464,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     function showCountry(code, atlasDuration = coarse ? 1320 : 1450) {
       const c = countries.find((x) => x.code === code);
       if (!c) return;
+      const needsScroll = window.scrollY > 1;
       // Hold the last presented WebGL frame in its compositor layer. Reading
       // pixels back from a cleared WebGL drawing buffer can produce a black frame.
       if (code === "CN" && hasAtlas() && !reduceMotion &&
@@ -2407,9 +2498,9 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         return;
       }
       root.dispatchEvent(new Event("atlas-cancel"));
-      if (!c.cities.length && touchScene()) prepareCountry(c);
-      flyTo(viewFor(c));
-      root.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      const destination = flyTo(viewFor(c));
+      if (advanceFlight) prepareCountry(c, destination.altitude);
+      if (needsScroll) root.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     }
 
     function cardPhotoUrl(source: string) {
@@ -2434,24 +2525,36 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
         );
     }
 
-    function prepareCountry(country) {
-      const pov = viewFor(country);
-      priorityTiles = countryTilePlan(pov, world.camera(), coarse);
-      priorities.update(world.camera(), priorityTiles, true);
-      priorityTiles.sort((a, b) => priorities.rank(b) - priorities.rank(a));
+    function prepareCountry(country, altitude) {
+      const view = viewFor(country);
+      // The camera points beside the subject to leave space for the photo.
+      // Match its actual zoom, but fetch the tiles under the country first.
+      const anchor = (["FJ","VA"].includes(country.code) && country.cities[0]) || view;
+      const pov = {lat:anchor.lat, lng:anchor.lng, altitude};
+      const flight = advanceFlight;
+      const plan = priorityTiles = destinationTiles(pov, coarse);
       root.dataset.preloadPriority = country.code;
-      if (!tileSourceReady) return;
+      if (!tileSourceReady || !plan.length) return;
       const camera = world.camera().clone();
       const position = world.getCoords(pov.lat, pov.lng, pov.altitude);
       camera.position.set(position.x, position.y, position.z);
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
-      if (!overview.tileUrl) overview.tileUrl = TILE_URL;
-      overview.updatePov(camera);
-      if (pov.altitude >= 1.35) return;
-      satellite.visible = true;
-      if (!satellite.tileUrl) satellite.tileUrl = TILE_URL;
-      satellite.updatePov(camera);
+      priorities.update(camera, plan, true);
+      // Fetch compressed images only. Leave decoding, geometry and GPU work
+      // to the settled view and share requests with the normal tile loader.
+      let next = 0;
+      async function fetchCentre() {
+        while (next < plan.length && flight === advanceFlight && !document.hidden &&
+          !root.hasAttribute("data-atlas-covered") && !backgroundAbort.signal.aborted) {
+          const tile = plan[next++];
+          if (imageCache.has(tile)) continue;
+          try { await imageCache.load(tile, TILE_URL(tile.x, tile.y, tile.level)); }
+          catch { return; } // The settled view can retry after a network failure.
+        }
+      }
+      void fetchCentre();
+      if (!coarse) void fetchCentre();
     }
 
     root.addEventListener("click", (e) => {
@@ -2480,6 +2583,8 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       const width = el.clientWidth;
       const height = el.clientHeight;
       if (!width || !height) return;
+      viewportWidth = width;
+      viewportHeight = height;
       wakeOverview();
       world.width(width).height(height);
       // Keep the same viewing angle along the shorter dimension in portrait.
@@ -2524,7 +2629,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       cancelAnimationFrame(resumeFrame);
       const sheetOpen = coarse && countryDrawer?.classList.contains("is-open");
       const covered = root.hasAttribute("data-atlas-covered");
-      imageCache.setSuspended(!!sheetOpen || covered);
+      syncTileRequests();
       if (globeInView && !covered && !sheetOpen && !restingOverview) {
         if (!firstFrameAfterPause) return;
         // resumeAnimation draws synchronously. Let the compositor receive the
@@ -2631,9 +2736,11 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       }
     }
 
-    // Let the mobile renderer draw normally without a separate shader warmup.
+    // Let ResizeObserver apply the portrait projection before the first draw.
+    // A resize after resumeAnimation would clear the newly revealed canvas.
     if (coarse) {
-      enterHome();
+      await paintLoading();
+      requestAnimationFrame(enterHome);
       return;
     }
     try {
@@ -2652,7 +2759,9 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       finally { clearTimeout(shaderDeadline); }
       loadStage("Ready to explore");
     } finally {
-      enterHome();
+      // resumeAnimation draws synchronously and queues its next draw. Start
+      // inside rAF to avoid submitting two WebGL frames before the first paint.
+      requestAnimationFrame(enterHome);
     }
   }
 

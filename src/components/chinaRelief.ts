@@ -575,6 +575,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     commit(transition.position(progress()));
   }
   const turnaround=(distance:number)=>Math.round(240+730*Math.sqrt(clamp(distance)));
+  const atlasStop=(height:number)=>height+Math.max(0,height+header.offsetHeight-innerHeight);
   function cameraEvent(toAtlas:boolean){
     const event=toAtlas?"open":"reset";
     if(!transition)return fire(event);
@@ -589,9 +590,12 @@ export async function mountAtlas(screen: MediaQueryList) {
     clearTimeout(lightTimer);
     const previous=transition;
     const t=progress();
-    const from=previous?previous.position(t):window.scrollY, height=globe.offsetHeight;
+    // On short desktops the page scrolls extra pixels to clear the header.
+    // Keep those pixels out of the easing curve in both directions.
+    const height=globe.offsetHeight;
+    const from=previous?previous.position(t):Math.min(height,window.scrollY);
     const speed=previous?(from-previous.position(Math.max(0,t-.01)))/(.01*previous.duration):0;
-    const to=toAtlas?height+Math.max(0,height+header.offsetHeight-innerHeight):0;
+    const to=toAtlas?height:0;
     const distance=clamp(Math.abs(to-from)/height);
     const snapshotDuration=mobile.matches ? 1100 : 1300;
     const duration=settling?420:previous?turnaround(distance):focusPoint?snapshotDuration:
@@ -601,7 +605,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     const position=(k:number)=>from+(to-from)*ease(k)+speed*duration*k*(1-k)**8;
     const finish=()=>{
       const finalHeight=globe.offsetHeight;
-      commit(toAtlas ? finalHeight+Math.max(0,finalHeight+header.offsetHeight-innerHeight) : 0);
+      commit(toAtlas ? atlasStop(finalHeight) : 0);
       if(!settling)(toAtlas?back:entry).focus({preventScroll:true});
     };
     if(!motion.matches || distance<.001)return finish();
@@ -628,8 +632,14 @@ export async function mountAtlas(screen: MediaQueryList) {
     atlasUI.forEach(el=>tracks.push(el.animate(samples.map(v=>({opacity:v.details})),timing)));
     transition={tracks,to,duration,position};
     previous?.tracks.forEach(track=>track.cancel());
+    // Start the leader clock when the browser actually starts compositing.
+    // Reversals can replace or cancel the tracks before their first frame.
     const crossing=samples.findIndex(v=>(v.reveal>=.33)===toAtlas);
-    lightTimer=window.setTimeout(()=>panel.classList.toggle("lit-up",toAtlas),duration*crossing/60);
+    tracks[0].ready.then(()=>{
+      if(transition?.tracks!==tracks || crossing<0)return;
+      const delay=duration*(crossing/60-progress());
+      lightTimer=window.setTimeout(()=>panel.classList.toggle("lit-up",toAtlas),Math.max(0,delay));
+    },()=>{}); // A pending animation rejects ready when cancelled.
     tracks[0].onfinish=()=>{if(transition?.tracks===tracks)finish()};
   }
   function leave(){
@@ -748,7 +758,7 @@ export async function mountAtlas(screen: MediaQueryList) {
       if(node.scrollHeight>node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY))return;
     }
     const y=window.scrollY,h=globe.offsetHeight;
-    const bottom=h+Math.max(0,h+header.offsetHeight-innerHeight);
+    const bottom=atlasStop(h);
     const down=e.deltaY>0;
     if(!transition && !(down && y<=1 || !down && y>=h-2 && y<=bottom+2))return;
     e.preventDefault();
@@ -758,7 +768,9 @@ export async function mountAtlas(screen: MediaQueryList) {
     if(now-lastWheel>360 || Math.sign(burst)!==Math.sign(e.deltaY))burst=0;
     lastWheel=now;
     burst+=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?h:1);
-    if(Math.abs(burst)<190)return;
+    // One desktop notch (typically 100–120px or three lines) should work.
+    // Keep accumulating small trackpad deltas to reject incidental movement.
+    if(Math.abs(burst)<(mobile.matches?190:90))return;
     burst=0;
     if(down)enter();else leave();
   },{passive:false,capture:true});
@@ -778,15 +790,16 @@ export async function mountAtlas(screen: MediaQueryList) {
   },true);
   window.addEventListener("scroll",schedule,{passive:true});
   let viewportWidth=innerWidth;
-  let lastHeight=globe.offsetHeight;
+  let lastStop=atlasStop(globe.offsetHeight);
   window.addEventListener("resize",()=>{
     if(transition && mobile.matches && viewportWidth===innerWidth)return;
     const keepAtlas=transition ? transition.to :
-      !panel.inert && (mobile.matches || window.scrollY<=lastHeight+2);
+      !panel.inert && (mobile.matches || window.scrollY<=lastStop+2);
     viewportWidth=innerWidth;
-    lastHeight=globe.offsetHeight;
-    if(keepAtlas)commit(lastHeight);
-    else {cancel();schedule()}
+    lastStop=atlasStop(globe.offsetHeight);
+    if(keepAtlas)commit(lastStop);
+    else if(transition)commit(0);
+    else schedule();
   });
   function sync(){
     cancel();

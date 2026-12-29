@@ -1,14 +1,33 @@
-import { Color, Float32BufferAttribute, Group, InstancedBufferAttribute, Mesh, MeshBasicMaterial, ShaderMaterial, Vector3 } from 'three';
-import type { BufferGeometry } from 'three';
+import {
+  BufferAttribute, BufferGeometry, Camera, Color, DynamicDrawUsage, Float32BufferAttribute,
+  Frustum, Group, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh,
+  MeshBasicMaterial, ShaderMaterial, Sphere, Vector3, Vector4,
+} from 'three';
 import ConicPolygonGeometry from 'three-conic-polygon-geometry';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { highlightCountryCode, uniqueBoundarySegments } from './globeHighlights';
 import type { HighlightFeature } from './globeHighlights';
 
 type CountryMap = Map<number, { code: string }>;
+
+export interface PreparedFill {
+  country: number;
+  part: number;
+  positions: string;
+  indices: string;
+  indexBytes: number;
+}
+
+function restoreFill(fill: PreparedFill) {
+  const decode = (data: string) => Uint8Array.from(atob(data), char => char.charCodeAt(0)).buffer;
+  const geometry = new BufferGeometry();
+  const Index = fill.indexBytes === 2 ? Uint16Array : Uint32Array;
+  geometry.setIndex(new BufferAttribute(new Index(decode(fill.indices)), 1));
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(decode(fill.positions)), 3));
+  return geometry;
+}
 
 // One pair of weights per country, shared by fills and both sides of a border.
 // Index zero denotes an unowned edge or an inactive region.
@@ -42,8 +61,97 @@ function surfacePoint(p: number[]) {
   return new Vector3(Math.cos(lat) * Math.sin(lng), Math.sin(lat), Math.cos(lat) * Math.cos(lng));
 }
 
+// Batch the same round-ended line template into one indexed mesh. Some WebGL
+// drivers process every tiny instanced segment separately, even in one draw.
+function borderGeometry(positions: number[], regions: number[]) {
+  const template = new LineSegmentsGeometry();
+  const vertices = template.attributes.position;
+  const uv = template.attributes.uv;
+  const triangles = template.index!;
+  const count = positions.length / 6;
+  const attributes = new Float32Array(count * vertices.count * 8);
+  const corners = new Int8Array(count * vertices.count * 5);
+  const indices = new Uint32Array(count * triangles.count);
+  for (let edge = 0; edge < count; edge++) {
+    const first = edge * vertices.count;
+    for (let i = 0; i < vertices.count; i++) {
+      const v = first + i;
+      for (let k = 0; k < 6; k++) attributes[v * 8 + k] = positions[edge * 6 + k];
+      attributes[v * 8 + 6] = regions[edge * 2];
+      attributes[v * 8 + 7] = regions[edge * 2 + 1];
+      corners[v * 5] = vertices.getX(i);
+      corners[v * 5 + 1] = vertices.getY(i);
+      corners[v * 5 + 3] = uv.getX(i);
+      corners[v * 5 + 4] = uv.getY(i);
+    }
+    for (let i = 0; i < triangles.count; i++) {
+      indices[edge * triangles.count + i] = first + triangles.getX(i);
+    }
+  }
+  template.dispose();
+  const geometry = new BufferGeometry();
+  const endpoints = new InterleavedBuffer(attributes, 8);
+  const shape = new InterleavedBuffer(corners, 5);
+  geometry.setAttribute('position', new InterleavedBufferAttribute(shape, 3, 0));
+  geometry.setAttribute('uv', new InterleavedBufferAttribute(shape, 2, 3));
+  geometry.setAttribute('instanceStart', new InterleavedBufferAttribute(endpoints, 3, 0));
+  geometry.setAttribute('instanceEnd', new InterleavedBufferAttribute(endpoints, 3, 3));
+  geometry.setAttribute('edgeRegions', new InterleavedBufferAttribute(endpoints, 2, 6));
+  const visible = new BufferAttribute(indices.slice(), 1).setUsage(DynamicDrawUsage);
+  geometry.setIndex(visible);
+
+  // Contiguous edges usually follow a coastline. Keep its original draw order
+  // and only rewrite the shared index buffer when a batch crosses the view.
+  const batches = [];
+  const batchSize = 32;
+  const point = new Vector3();
+  for (let i = 0; i < count; i += batchSize) {
+    const end = Math.min(i + batchSize, count);
+    const bounds = new Sphere();
+    for (let k = i * 6; k < end * 6; k += 3) {
+      bounds.expandByPoint(point.fromArray(positions, k));
+    }
+    batches.push({ bounds, indices: indices.subarray(i * triangles.count, end * triangles.count), shown: true });
+  }
+  const frustum = new Frustum();
+  const projection = new Matrix4();
+  const direction = new Vector3();
+  const padded = new Sphere();
+  function update(camera: Camera, height: number) {
+    const distance = camera.position.length();
+    direction.copy(camera.position).normalize();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // The shell, hover lift and rounded caps extend beyond the opaque sphere.
+    const margin = 0.25 + 8 * (distance + 101) / (height * camera.projectionMatrix.elements[5]);
+    const horizon = 99.9 ** 2 / distance - 13;
+    let changed = false;
+    for (const batch of batches) {
+      padded.copy(batch.bounds);
+      padded.radius += margin;
+      const shown = padded.center.dot(direction) + padded.radius >= horizon && frustum.intersectsSphere(padded);
+      if (shown !== batch.shown) changed = true;
+      batch.shown = shown;
+    }
+    if (!changed) return;
+    let length = 0;
+    for (const batch of batches) {
+      if (!batch.shown) continue;
+      visible.array.set(batch.indices, length);
+      length += batch.indices.length;
+    }
+    geometry.setDrawRange(0, length);
+    visible.clearUpdateRanges();
+    if (length) {
+      visible.addUpdateRange(0, length);
+      visible.needsUpdate = true;
+    }
+  }
+  return { geometry, update };
+}
+
 export class HighlightLayer extends Group {
-  readonly geometry = new LineSegmentsGeometry();
+  readonly geometry: BufferGeometry;
+  readonly updateBorders: (camera: Camera, height: number) => void;
   readonly materials: LineMaterial[] = [];
   readonly uniqueSegmentCount: number;
   private readonly state: Float32Array;
@@ -56,7 +164,8 @@ export class HighlightLayer extends Group {
   private readonly regionIds = new Map<string, number>();
   private fill?: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly detail = { value: 0 };
-  constructor(features: HighlightFeature[], countries: CountryMap, reduceMotion = false) {
+  constructor(features: HighlightFeature[], countries: CountryMap, reduceMotion = false,
+    prepared = new Map<HighlightFeature, PreparedFill[]>()) {
     super();
     this.reduceMotion = reduceMotion;
     for (const feature of features) {
@@ -67,7 +176,7 @@ export class HighlightLayer extends Group {
     // Three sorts transparent groups before individual meshes. All imagery
     // layers use group order zero, including newly restored cached tiles.
     this.renderOrder = 1;
-    this.buildFills(features, countries);
+    this.buildFills(features, countries, prepared);
     const segments = uniqueBoundarySegments(features, countries);
     this.uniqueSegmentCount = segments.length;
     const positions: number[] = [];
@@ -87,8 +196,10 @@ export class HighlightLayer extends Group {
         previous = next;
       }
     }
-    this.geometry.setPositions(positions);
-    this.geometry.setAttribute('edgeRegions', new InstancedBufferAttribute(new Float32Array(edgeRegions), 2));
+    const borders = borderGeometry(positions, edgeRegions);
+    this.geometry = borders.geometry;
+    this.updateBorders = borders.update;
+    const viewport = new Vector4();
 
     // A dark casing stays legible on sand and snow. The fine, cool core
     // separates the same edge from forest and sea.
@@ -117,7 +228,11 @@ export class HighlightLayer extends Group {
         .replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );', `
           alpha *= 1.0 - smoothstep(0.66, 1.0, abs(vUv.x));
           gl_FragColor = vec4(mix(diffuseColor.rgb, activeTint, emphasis), alpha);`);
-      const line = new LineSegments2(this.geometry, material);
+      const line = new Mesh(this.geometry, material);
+      line.onBeforeRender = renderer => {
+        renderer.getViewport(viewport);
+        material.resolution.set(viewport.z, viewport.w);
+      };
       line.renderOrder = 20 + index;
       line.frustumCulled = false;
       line.raycast = () => {}; // Never intercept country or province picking.
@@ -126,7 +241,7 @@ export class HighlightLayer extends Group {
     });
   }
 
-  private buildFills(features: HighlightFeature[], countries: CountryMap) {
+  private buildFills(features: HighlightFeature[], countries: CountryMap, prepared: Map<HighlightFeature, PreparedFill[]>) {
     const featureGeometries: BufferGeometry[] = [];
     for (const feature of features) {
       const shape = feature.geometry;
@@ -134,7 +249,9 @@ export class HighlightLayer extends Group {
       const coordinates = shape.coordinates;
       const polygons = shape.type === 'Polygon'
         ? [coordinates as number[][][]] : coordinates as number[][][][];
-      const parts = polygons.map(rings => {
+      const cached = prepared.get(feature);
+      const parts = polygons.map((rings, index) => {
+        if (cached?.[index]) return restoreFill(cached[index]);
         const geometry = new ConicPolygonGeometry(rings, 0, 100.4, false, true, false, 5);
         geometry.deleteAttribute('normal');
         geometry.deleteAttribute('uv');

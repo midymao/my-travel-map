@@ -11,6 +11,7 @@ function normal(lat: number, lng: number) {
 /** Selected destination > visible tiles > elsewhere. */
 export class TilePriority {
   private eye = new Vector3(0, 0, 340);
+  private direction = new Vector3(0, 0, 1);
   private frustum = new Frustum();
   private selected = new Set<string>();
   private samples = new Map<string, Vector3[]>();
@@ -21,6 +22,7 @@ export class TilePriority {
     if (!force && performance.now() - this.lastUpdate < 150) return;
     this.lastUpdate = performance.now();
     this.eye.copy(camera.position);
+    this.direction.copy(this.eye).normalize();
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (selected) this.selected = new Set(selected.map(tileKey));
@@ -43,7 +45,9 @@ export class TilePriority {
     const visible = samples.some(n => n.dot(this.eye) >= 99.5 &&
       this.frustum.planes.every(plane => plane.normal.dot(n) * 100.06 + plane.constant >= 0));
     const region = this.selected.has(key) ? 6000 : visible ? 4000 : 0;
-    const score = region + tile.level;
+    // Break ties within a level by distance to the centre of the destination.
+    // Keep the fraction below one so it cannot reverse the level ordering.
+    const score = region + tile.level + .49 * (1 + samples[0].dot(this.direction));
     this.scores.set(key, score);
     return score;
   }

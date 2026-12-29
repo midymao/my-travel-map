@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { numericByAlpha2 } from "../../data/countries.ts";
 
 // Keep original quantized arcs (including shared/reversed borders), but ship
@@ -21,6 +22,10 @@ export async function GET() {
   const geometries=source.objects.countries.geometries
     .filter((shape:{id:string})=>wanted.has(Number(shape.id)))
     .map((shape:{arcs:unknown[]})=>({...shape,arcs:remap(shape.arcs)}));
-  return Response.json({type:"Topology",transform:source.transform,
-    objects:{countries:{type:"GeometryCollection",geometries}},arcs});
+  const topology = {type:"Topology",transform:source.transform,
+    objects:{countries:{type:"GeometryCollection",geometries}},arcs};
+  const fills = execFileSync(process.execPath, ["scripts/prepare-globe-fills.mjs"], {
+    input: JSON.stringify(topology), encoding: "utf8",
+  });
+  return Response.json({ ...topology, fills: JSON.parse(fills) });
 }

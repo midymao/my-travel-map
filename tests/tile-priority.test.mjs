@@ -19,7 +19,8 @@ test('selected destinations rank ahead of visible tiles, which rank ahead of hid
   const priority = new TilePriority();
   const visible = tile(45), otherVisible = tile(-60), hidden = tile(135);
   priority.update(camera, [], true);
-  assert.equal(priority.rank(visible), priority.rank(otherVisible));
+  assert.equal(priority.rank(visible), priority.rank(otherVisible), 'mirror tiles have equal priority');
+  assert.ok(priority.rank(tile(0)) > priority.rank(visible), 'nearer visible tiles arrive first');
   assert.ok(priority.rank(visible) > priority.rank(hidden));
   priority.update(camera, [hidden], true);
   assert.ok(priority.rank(hidden) > priority.rank(visible));

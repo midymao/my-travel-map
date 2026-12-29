@@ -115,7 +115,11 @@ export class TileImageCache {
     try { response = await this.storage?.match(key); } catch { /* Use network. */ }
     const fromDisk = !!response;
     if (!response) {
-      const request = (url: string) => fetch(url, { mode: 'cors', signal: AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(6000)]) });
+      const request = (url: string) => fetch(url, {
+        mode: 'cors',
+        priority: task.foreground ? 'auto' : 'low',
+        signal: AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(6000)]),
+      });
       try {
         response = await request(task.source);
         if (!response.ok) throw new Error(`Tile HTTP ${response.status}`);

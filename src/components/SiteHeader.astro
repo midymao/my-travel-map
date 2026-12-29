@@ -87,6 +87,28 @@ const menus = [
 <script>
   type Menu = { toggle: HTMLButtonElement; drawer: HTMLDialogElement };
   const shade = document.querySelector<HTMLElement>(".drawer-shade")!;
+  // Avoid four large PNGs competing with the first city photo and atlas.
+  // Menu intent always takes precedence over the staggered background pass.
+  function warmResidenceScenes() {
+    for (const image of document.querySelectorAll<HTMLImageElement>(".residence-scene[loading=lazy]")) {
+      image.fetchPriority = "low";
+      image.loading = "eager";
+    }
+  }
+  document.addEventListener("home-ready", () => {
+    window.setTimeout(async () => {
+      for (const image of document.querySelectorAll<HTMLImageElement>(".residence-scene[loading=lazy]")) {
+        if (document.hidden || document.querySelector("[data-country-scene], [data-atlas-covered]")) return;
+        image.fetchPriority = "low";
+        image.loading = "eager";
+        await image.decode().catch(() => {});
+      }
+    }, 8000);
+  }, { once: true });
+  const residenceToggle = document.querySelector(".residence-toggle");
+  residenceToggle?.addEventListener("pointerenter", warmResidenceScenes, { once: true });
+  residenceToggle?.addEventListener("focus", warmResidenceScenes, { once: true });
+  residenceToggle?.addEventListener("pointerdown", warmResidenceScenes, { once: true });
   let active: Menu | null = null;
   let closeTimer: number | undefined;
   let previousOverflow = "";

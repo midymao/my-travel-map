@@ -8,7 +8,20 @@ import SlippyMapGlobe from 'three-slippy-map-globe';
 const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)
   .replaceAll("from 'three'", `from '${import.meta.resolve('three')}'`)).toString('base64')}`;
 const planUrl = moduleUrl(await readFile(new URL('../src/components/countryTilePlan.ts', import.meta.url), 'utf8'));
-const { countryTilePlan, overviewTilePlan, tileKey } = await import(planUrl);
+const { countryTilePlan, overviewTilePlan, destinationTiles, tileKey } = await import(planUrl);
+
+test('flight tiles use the final desktop and phone levels and wrap across Fiji', () => {
+  for (const coarse of [false, true]) {
+    const view = { lat: -17.8, lng: 179.99, altitude: .22 };
+    const tiles = destinationTiles(view, coarse);
+    const level = coarse ? 7 : 8;
+    assert.equal(new Set(tiles.map(tileKey)).size, coarse ? 8 : 12);
+    assert.ok(tiles.every(t => t.level === level && t.x >= 0 && t.x < 2 ** level));
+    assert.equal(tiles[0].x, 2 ** level - 1);
+    assert.ok(tiles.some(t => t.x === 0));
+    assert.deepEqual(destinationTiles({ ...view, altitude: 1.35 }, coarse), []);
+  }
+});
 const { TileImageCache } = await import(moduleUrl((await readFile(new URL('../src/components/TileImageCache.ts', import.meta.url), 'utf8'))
   .replace("from './countryTilePlan'", `from '${planUrl}'`)));
 const imageBlob = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 1])], { type: 'image/jpeg' });

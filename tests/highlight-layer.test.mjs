@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
-import { Raycaster, Vector3 } from 'three';
+import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
 
 const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString('base64')}`;
 const helperUrl = moduleUrl(await readFile(new URL('../src/components/globeHighlights.ts', import.meta.url), 'utf8'));
@@ -75,6 +75,28 @@ test('zoom and selection reuse geometry and preserve surface detail', () => {
   geometry.addEventListener('dispose', () => { disposed = true; });
   layer.dispose();
   assert.ok(disposed);
+});
+
+test('border batches return with their original triangles after crossing the horizon', () => {
+  const layer = new HighlightLayer([square(1, 0, 1)], countries, true);
+  const camera = new PerspectiveCamera(50, 1, 1, 1000);
+  const geometry = layer.geometry;
+  const triangles = geometry.index.array.slice();
+  function view(z) {
+    camera.position.set(0, 0, z);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    layer.updateBorders(camera, 800);
+  }
+  view(-300);
+  assert.equal(geometry.drawRange.count, 0);
+  view(300);
+  assert.equal(geometry.drawRange.count, triangles.length);
+  assert.deepEqual(geometry.index.array, triangles);
+  const version = geometry.index.version;
+  view(301);
+  assert.equal(geometry.index.version, version, 'stable visibility avoids a new upload');
+  layer.dispose();
 });
 
 test('switching hover mid-transition fades from the displayed state and stops when settled', t => {

@@ -11,6 +11,15 @@ import HomeLoading from "../components/HomeLoading.astro";
   flush
 >
   <script is:inline slot="head">
+    // Start the original desktop texture alongside the globe module.
+    if (matchMedia("(pointer: fine)").matches && !navigator.connection?.saveData) {
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "image";
+      link.crossOrigin = "anonymous";
+      link.href = "/textures/earth-day-8k.jpg";
+      document.head.append(link);
+    }
     // On reload the browser can restore the atlas scroll offset while the
     // journey is still only one screen tall, leaving it midway through the fade.
     if (performance.getEntriesByType("navigation")[0]?.type === "reload") {

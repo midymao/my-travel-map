@@ -262,10 +262,10 @@ var convertMercatorUV = function convertMercatorUV(uvs) {
 
 var findTileXY = function findTileXY(level, isMercator, lng, lat) {
   var gridSize = Math.pow(2, level);
-  var x = Math.max(0, Math.min(gridSize - 1, Math.floor((lng + 180) * gridSize / 360)));
-  var relY = (90 - lat) / 180;
+  var x = Math.floor((lng + 180) * gridSize / 360);
+  var relY = Math.max(0, Math.min(1, (90 - lat) / 180));
   isMercator && (relY = Math.max(0, Math.min(1, yMercatorScale(relY))));
-  var y = Math.floor(relY * gridSize);
+  var y = Math.max(0, Math.min(gridSize - 1, Math.floor(relY * gridSize)));
   return [x, y];
 };
 var genTilesCoords = function genTilesCoords(level, isMercator) {
@@ -550,29 +550,32 @@ function _fetchNeededTiles() {
         y1 = _findTileXY4[1];
       !tiles.record && (tiles.record = {}); // Index gen tiles by XY
       var r = tiles.record;
-      if (!r.hasOwnProperty("".concat(Math.round((x0 + x1) / 2), "_").concat(Math.round((y0 + y1) / 2)))) {
-        // gen all found tiles if middle one is not in record
+      // The Mercator grid wraps horizontally. At high zoom a search near
+      // Fiji must include both edge columns, with canonical cache keys.
+      const size = 2 ** this.level;
+      x1 = Math.min(x0 + size - 1, x1);
+      if (x0 >= 0 && x1 < size && !r.hasOwnProperty(Math.round((x0 + x1) / 2) + "_" + Math.round((y0 + y1) / 2))) {
         tiles = genTilesCoords(this.level, _classPrivateFieldGet2(_isMercator, this), x0, y0, x1, y1).map(function (d) {
-          var k = "".concat(d.x, "_").concat(d.y);
+          var k = d.x + "_" + d.y;
           if (r.hasOwnProperty(k)) return r[k];
           r[k] = d;
           tiles.push(d);
           return d;
         });
       } else {
-        // gen only those missing, one by one
-        var selTiles = [];
-        for (var x = x0; x <= x1; x++) {
-          for (var y = y0; y <= y1; y++) {
-            var k = "".concat(x, "_").concat(y);
-            if (!r.hasOwnProperty(k)) {
-              r[k] = genTilesCoords(this.level, _classPrivateFieldGet2(_isMercator, this), x, y, x, y)[0];
-              tiles.push(r[k]);
+        const matches = [];
+        for (let column = x0; column <= x1; column++) {
+          const x = ((column % size) + size) % size;
+          for (let y = y0; y <= y1; y++) {
+            const key = x + "_" + y;
+            if (!r[key]) {
+              r[key] = genTilesCoords(this.level, _classPrivateFieldGet2(_isMercator, this), x, y, x, y)[0];
+              tiles.push(r[key]);
             }
-            selTiles.push(r[k]);
+            matches.push(r[key]);
           }
         }
-        tiles = selTiles;
+        tiles = matches;
       }
     }
   }
@@ -624,6 +627,7 @@ function _fetchNeededTiles() {
       var rotLng = deg2Rad(lng);
       var rotLat = deg2Rad(-lat);
       var tile = new Mesh(undefined, new MeshLambertMaterial());
+      tile.userData.tileAddress = { x, y, level: _this5.level };
       // Reserve a tile immediately to deduplicate requests. SurfaceTiles
       // builds the real mesh only when its image can be uploaded.
       tile.userData.buildTileGeometry = function () {
