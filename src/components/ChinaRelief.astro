@@ -66,7 +66,7 @@
       </div>
       <div class="switch">
         <button class="prev" aria-label="上一地区">‹</button>
-        <button class="name" aria-live="polite" aria-controls="regions" aria-expanded="false"><strong></strong><span></span></button>
+        <button class="name" aria-live="polite" aria-controls="regions" aria-expanded="false"><strong>China</strong><span>选择省份</span></button>
         <button class="next" aria-label="下一地区">›</button>
       </div>
       <div class="progress" aria-hidden="true"></div>
@@ -116,13 +116,12 @@
   .has-snapshot .stone,.has-snapshot .context { display:none }
   /* Keep only raised provinces and hover outlines above the baked terrain. */
   .has-snapshot .faces :global(.lit:not(.raised) > *) { display:none }
-  .has-snapshot .faces :global(.lit.hovered:not(.raised) > use:nth-child(3)) { display:inline }
+  .atlas:not([data-selected]) :is(.plate,.leader,.progress) { visibility:hidden; }
   .relief,.bedrock { will-change:transform; }
   .context { opacity:.4;filter:blur(.38px); }
   .base-shadow { filter:drop-shadow(1px 12px 14px #000b); }
   .limits { fill:none;stroke:#83919c;stroke-width:1;pointer-events:none; }
   .faces :global(image) { pointer-events:none; }
-  .faces :global(.hovered > use:nth-child(3)) { stroke:#fff2d6;stroke-width:2; }
   .faces :global(.sunlit image) { filter:sepia(.5) brightness(1.23); }
   .faces :global(.region) { fill:url(#basalt);stroke:#5d6672;stroke-width:.85;stroke-linejoin:round; }
   .faces,.points { pointer-events:none; }
@@ -131,8 +130,6 @@
   .faces :global(.sunlit) { fill:url(#pearl);stroke:#fff7dc;opacity:0;filter:drop-shadow(0 3px #91897e) drop-shadow(0 7px 3px #02050acc); }
   .points :global(circle) { fill:#edf2f5cc;stroke:#111a2366;stroke-width:1; }
   .points :global(circle.selected) { fill:#fff7e4;stroke:#906d42; }
-  .points :global(circle.hovered) { fill:#fff2d6; }
-  .points :global(circle.hovered:not(.compact)) { r:5.5px; }
   .points :global(circle.compact) { stroke-width:.65; }
   aside { position:relative;z-index:2;align-self:center;min-width:0; }
   .plate {
