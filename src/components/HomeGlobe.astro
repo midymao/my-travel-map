@@ -2028,8 +2028,7 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
     // independent suspension while the drawer or atlas covers the globe.
     let photoHold = 0;
     function syncTileRequests() {
-      imageCache.setSuspended(!!photoHold || root.hasAttribute("data-atlas-covered") ||
-        (coarse && !!countryDrawer?.classList.contains("is-open")));
+      imageCache.setSuspended(!!photoHold || root.hasAttribute("data-atlas-covered") || countrySheetOpen());
     }
     function prioritisePhoto(done?: Promise<void>) {
       clearTimeout(photoHold);
@@ -2380,6 +2379,10 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
             syncPicking();
             restoreResolution();
             if (now >= detailAfter) deferDetails(100);
+            // Present the final camera pose before pausing behind the sheet.
+            if (countrySheetOpen()) requestAnimationFrame(() => {
+              if (countrySheetOpen() && !advanceFlight) syncGlobeVisibility();
+            });
           }
         };
         syncPicking();
@@ -2625,12 +2628,16 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
       if (e.ctrlKey || e.metaKey) wakeOverview();
     }, {capture:true,passive:true});
     desktop.addEventListener("change", wakeOverview);
+    function countrySheetOpen() {
+      return coarse && !!countryDrawer?.classList.contains("is-open");
+    }
     function syncGlobeVisibility() {
       cancelAnimationFrame(resumeFrame);
-      const sheetOpen = coarse && countryDrawer?.classList.contains("is-open");
+      const sheetOpen = countrySheetOpen();
       const covered = root.hasAttribute("data-atlas-covered");
       syncTileRequests();
-      if (globeInView && !covered && !sheetOpen && !restingOverview) {
+      // The camera flight advances in the globe's render loop.
+      if (globeInView && !covered && (!sheetOpen || advanceFlight) && !restingOverview) {
         if (!firstFrameAfterPause) return;
         // resumeAnimation draws synchronously. Let the compositor receive the
         // return tracks before starting WebGL, then stagger tile uploads.
