@@ -1,0 +1,263 @@
+const film = document.querySelector('video')
+const spindrift = document.querySelector('#spindrift')
+const wind = document.querySelector('#alpine-wind')
+const still = document.querySelector('#idle')
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+const canvas = document.querySelector('#weather')
+const ctx = canvas.getContext('2d')
+const low = navigator.connection?.saveData || navigator.deviceMemory <= 2
+let mode = 'ready'
+let resume = false
+let request = 0
+let last = 0
+let elapsed = 0
+let flakes = []
+
+const stage = document.querySelector('.stage')
+const torso = document.querySelector('#torso')
+const strap = document.querySelector('#strap').getContext('2d')
+const sheet = new Image()
+sheet.src = '/gear/Strap.webp'
+let idleTime = 0
+let strapTime = 10
+let currentTile = -1
+
+// Source coordinates. The waist stays anchored, with a soft edge over the jacket.
+function prepareTorso() {
+  const layer = torso.getContext('2d')
+  layer.translate(-210, -40)
+  layer.filter = 'blur(3px)'
+  layer.fill(new Path2D('M332 144 Q358 53 441 78 Q500 83 483 195 L520 232 Q624 226 622 375 L672 478 L620 490 L606 564 L577 582 L513 580 L512 611 L278 603 L267 521 L295 510 L295 485 L238 474 L228 398 L292 298 L344 273 L335 227 L354 216 Z'))
+  layer.filter = 'none'
+  layer.globalCompositeOperation = 'source-in'
+  layer.drawImage(still, 0, 0)
+  layer.globalCompositeOperation = 'destination-in'
+  const fade = layer.createLinearGradient(0, 528, 0, 610)
+  fade.addColorStop(0, 'black')
+  fade.addColorStop(1, 'transparent')
+  layer.fillStyle = fade
+  layer.fillRect(210, 40, 480, 580)
+}
+
+// Integrated head displacement from motion.csv, every three frames from 151.
+const displacement = [0, .36, 1, 1.76, 2.02, 1.98, 1.59, .78, 0]
+function animatePortrait(dt) {
+  idleTime += dt
+  const phase = (idleTime * 2.45 + .36 * Math.sin(idleTime * .83)) % 8
+  const index = Math.floor(phase)
+  const offset = displacement[index] + (displacement[index+1] - displacement[index]) * (phase-index)
+  const drift = offset * 1.65 + 1.35 * Math.sin(idleTime * 1.14)
+  torso.style.transform = 'rotate(' + drift / 480 + 'rad)'
+
+  // Forward samples 141–169. Only the strap moves within this patch.
+  strapTime = (strapTime + dt * (18 + 3 * Math.sin(idleTime * 1.7))) % 29
+  const tile = Math.floor(strapTime)
+  if (tile !== currentTile) {
+    strap.drawImage(sheet, tile % 6 * 112, Math.floor(tile / 6) * 104, 112, 104, 0, 0, 112, 104)
+    currentTile = tile
+  }
+}
+
+// Both weather tracks start at source frame 31. Follow the intro, then the centre pass.
+const gustStart = 31 / 24
+let desktop = false
+let nextWindCheck = 0
+function alignWind(now) {
+  if (!desktop || now < nextWindCheck || !wind.duration) return
+  nextWindCheck = now + 200
+  const target = mode === 'playing' ? film.currentTime - gustStart : spindrift.currentTime
+  if (target < 0 || (mode === 'idle' && spindrift.paused)) return
+  if (wind.paused) {
+    wind.currentTime = target
+    wind.play().catch(() => wind.classList.remove('running'))
+    return
+  }
+  const period = wind.duration
+  const drift = (target - wind.currentTime + 1.5 * period) % period - period / 2
+  if (Math.abs(drift) > .16) wind.currentTime = target
+  wind.playbackRate = 1 + Math.max(-.04, Math.min(.04, drift * .6))
+}
+
+function syncWind() {
+  desktop = getComputedStyle(wind).display !== 'none'
+  const enabled = !motion.matches && !low && desktop
+  if (!enabled || document.hidden || !['playing','idle'].includes(mode)) {
+    wind.pause()
+    if (!enabled || mode === 'ready') wind.classList.remove('running')
+    return
+  }
+  if (!wind.hasAttribute('src')) {
+    wind.muted = true
+    wind.preload = 'auto'
+    wind.src = '/gear/AlpineWind.mp4'
+  }
+  nextWindCheck = 0
+}
+wind.onplaying = () => wind.classList.add('running')
+wind.onerror = () => wind.classList.remove('running')
+
+function resize() {
+  syncWind()
+  // Keep the entire moving strap inside the right edge, even on tall phones.
+  const height = Math.min(innerHeight, Math.floor(innerWidth * 2))
+  const width = Math.round(height * 9 / 16)
+  const extra = innerHeight - height
+  stage.classList.toggle('extended', width >= innerWidth)
+  stage.style.setProperty('--sky', extra + 'px')
+  Object.assign(stage.style, {
+    width: width + 'px', height: height + 'px',
+    left: Math.round((innerWidth - width) / 2) + 'px',
+    top: extra + 'px'
+  })
+  const scale = Math.min(1.5, devicePixelRatio, 1600 / innerWidth)
+  canvas.width = innerWidth * scale
+  canvas.height = innerHeight * scale
+  flakes = Array.from({length: Math.min(38, Math.ceil(innerWidth / innerHeight * 32))}, () => ({
+    x: Math.random(), y: Math.random(), depth: Math.random(), phase: Math.random() * 6.28
+  }))
+}
+// The black frames at both ends of this isolated pass contribute no light.
+function loadSpindrift() {
+  if (spindrift.hasAttribute('src')) return
+  spindrift.muted = true
+  spindrift.preload = 'auto'
+  spindrift.src = '/gear/Spindrift.mp4'
+}
+function syncSpindrift() {
+  if (mode === 'idle' && !document.hidden && !low && !motion.matches) {
+    loadSpindrift()
+    if (desktop && film.ended && !wind.paused && spindrift.paused && spindrift.readyState) {
+      spindrift.currentTime = wind.currentTime
+    }
+    spindrift.play().catch(() => spindrift.classList.remove('running'))
+    return
+  }
+  spindrift.pause()
+  spindrift.classList.remove('running')
+  if (mode !== 'idle' && spindrift.readyState) spindrift.currentTime = 0
+}
+spindrift.onplaying = () => {
+  if (mode === 'idle' && !spindrift.paused) spindrift.classList.add('running')
+}
+spindrift.onerror = () => spindrift.classList.remove('running')
+
+function draw(now) {
+  request = requestAnimationFrame(draw)
+  if (now - last < 30) return
+  const dt = Math.min(0.055, (now - last) / 1000)
+  last = now
+  elapsed += dt
+  alignWind(now)
+  if (mode === 'idle' && stage.classList.contains('animated')) animatePortrait(dt)
+  const {width, height} = canvas
+  const gain = mode === 'idle' ? 1 : Math.min(1, Math.max(0, (film.currentTime - 4.65) / 1.52))
+  if (!gain) return
+  loadSpindrift()
+  ctx.clearRect(0, 0, width, height)
+  ctx.fillStyle = '#fff'
+  for (const p of flakes) {
+    const speed = (0.09 + 0.19 * p.depth) * dt
+    p.x = (p.x + speed * height / width * (0.68 + 0.26 * Math.sin(elapsed * 1.7) + 0.15 * Math.sin(elapsed + p.phase))) % 1
+    p.y = (p.y + speed) % 1
+    ctx.globalAlpha = gain * (0.11 + 0.27 * p.depth) * (0.75 + 0.25 * Math.sin(elapsed * 2 + p.phase))
+    const radius = height / 1280 * (0.6 + p.depth ** 2 * 1.4)
+    ctx.beginPath()
+    ctx.ellipse(p.x * width, p.y * height, radius, radius * 1.85, -0.6, 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+function update(state) {
+  if (state === 'playing' && mode !== 'paused' && film.currentTime < .3) {
+    idleTime = 0
+    strapTime = 10
+    currentTile = -1
+    torso.style.transform = ''
+    strap.clearRect(0, 0, 112, 104)
+  }
+  mode = state
+  document.body.dataset.mode = state
+  syncSpindrift()
+  syncWind()
+  cancelAnimationFrame(request)
+  if (!document.hidden && !low && !motion.matches && ['playing','idle'].includes(mode)) {
+    request = requestAnimationFrame(draw)
+  }
+}
+function play() {
+  resume = false
+  if (film.ended) film.currentTime = 0
+  film.play().catch(() => {
+    if (film.paused && !film.ended) update('ready')
+  })
+}
+function freeze() {
+  film.pause()
+  ctx.clearRect(0,0,canvas.width,canvas.height)
+  update('idle')
+}
+resize()
+addEventListener('resize',resize)
+film.muted = true
+film.onplaying = () => {
+  if (document.hidden) {
+    resume = true
+    film.pause()
+    return
+  }
+  ctx.clearRect(0,0,canvas.width,canvas.height)
+  update('playing')
+}
+film.onended = () => update('idle')
+film.onerror = freeze
+document.querySelector('main').onclick = () => {
+  if (desktop) return
+  if (mode === 'playing') {
+    film.pause()
+    update('paused')
+  } else {
+    if (mode === 'idle') film.currentTime = 0
+    play()
+  }
+}
+document.onvisibilitychange = () => {
+  if (document.hidden) {
+    syncSpindrift()
+    syncWind()
+    resume = !film.paused
+    film.pause()
+    cancelAnimationFrame(request)
+  } else if (resume && !film.ended) play()
+  else update(mode)
+}
+motion.onchange = () => {
+  resume = false
+  if (motion.matches) {
+    torso.style.transform = ''
+    strap.clearRect(0, 0, 112, 104)
+    currentTile = -1
+    freeze()
+  }
+  else update(mode)
+}
+const decoded = still.decode().then(() => still.classList.add('decoded'))
+Promise.all([decoded, sheet.decode()]).then(() => {
+  const prepare = () => {
+    prepareTorso()
+    stage.classList.add('animated')
+  }
+  setTimeout(prepare, 950)
+}).catch(() => stage.classList.remove('animated'))
+if (motion.matches || low) freeze()
+else {
+  film.preload = 'auto'
+  // Present the poster before starting the media clock on a cold page.
+  const poster = new Image()
+  poster.src = film.poster
+  poster.decode().catch(() => {}).then(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (mode !== 'ready' || motion.matches) return
+      if (document.hidden) resume = true
+      else play()
+    }))
+  })
+}

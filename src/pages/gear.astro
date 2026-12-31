@@ -1,0 +1,110 @@
+---
+import SiteHeader from "../components/SiteHeader.astro";
+---
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gear · Midy's Adventure</title>
+<link rel="stylesheet" href="/gear/portrait.css">
+<script is:inline src="/gear/portrait.js" defer></script>
+</head>
+<body class="gear-page">
+<SiteHeader />
+<main>
+  <div class="landscape"></div>
+  <div class="stage">
+    <video muted playsinline preload="none" poster="/gear/Poster.webp" src="/gear/Intro.mp4" aria-label="雪山上，登山者抬头抱臂"></video>
+    <img id="idle" src="/gear/Idle.webp" alt="登山者在山脊上抱臂远眺">
+    <canvas id="torso" width="480" height="580" aria-hidden="true"></canvas>
+    <canvas id="strap" width="112" height="104" aria-hidden="true"></canvas>
+    <video id="spindrift" muted playsinline loop preload="none" aria-hidden="true"></video>
+  </div>
+  <video id="alpine-wind" muted playsinline loop preload="none" aria-hidden="true"></video>
+  <canvas id="weather" aria-hidden="true"></canvas>
+</main>
+</body>
+</html>
+
+<style>
+  .gear-page {
+    --site-header-height: calc(76px + env(safe-area-inset-top));
+    font-family: system-ui, sans-serif;
+  }
+  .gear-page :global(.site-header) {
+    padding-top: env(safe-area-inset-top);
+    transform: translateY(-100%);
+    visibility: hidden;
+    transition: transform 320ms cubic-bezier(.2,.7,.2,1), visibility 0s 320ms;
+  }
+  .gear-page :global(.site-header:is([data-visible], :has([aria-expanded="true"]))) {
+    transform: translateY(0);
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  @media (max-width: 760px), (pointer: coarse) {
+    .gear-page { --site-header-height: calc(58px + env(safe-area-inset-top)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gear-page :global(.site-header) { transition: none; }
+  }
+  main { touch-action: pinch-zoom; }
+</style>
+
+<script>
+  const header = document.querySelector<HTMLElement>(".site-header")!;
+  const portrait = document.querySelector("main")!;
+  let hideTimer: number | undefined;
+  let start: Touch | undefined;
+  let swiped = false;
+
+  function show() {
+    clearTimeout(hideTimer);
+    hideTimer = undefined;
+    header.setAttribute("data-visible", "");
+  }
+  function hide(delay = 0) {
+    clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(() => {
+      hideTimer = undefined;
+      header.removeAttribute("data-visible");
+      if (!header.querySelector('[aria-expanded="true"]')) {
+        header.querySelector<HTMLElement>(":focus")?.blur();
+      }
+    }, delay);
+  }
+  document.addEventListener("pointermove", event => {
+    if (event.pointerType !== "mouse") return;
+    if (event.clientY <= 36 || header.contains(event.target as Node)) show();
+    else if (event.clientY > header.offsetHeight + 18 && header.hasAttribute("data-visible") && !hideTimer) hide(250);
+  });
+  document.documentElement.addEventListener("pointerleave", event => {
+    if (event.pointerType === "mouse") hide(250);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Tab") show();
+    if (event.key === "Escape" && !header.querySelector('[aria-expanded="true"]')) hide();
+  });
+  portrait.addEventListener("touchstart", event => {
+    start = event.touches.length === 1 ? event.touches[0] : undefined;
+    swiped = false;
+  }, { passive: true });
+  portrait.addEventListener("touchmove", event => {
+    if (!start || event.touches.length !== 1 || swiped) return;
+    const touch = event.touches[0];
+    const dy = start.clientY - touch.clientY;
+    if (Math.abs(dy) < 42 || Math.abs(dy) < Math.abs(start.clientX - touch.clientX)) return;
+    swiped = true;
+    if (dy > 0) {
+      show();
+      hide(4500);
+    } else hide();
+  }, { passive: true });
+  portrait.addEventListener("click", event => {
+    if (swiped || header.hasAttribute("data-visible")) {
+      event.stopImmediatePropagation();
+      if (!swiped) hide();
+    }
+  }, true);
+</script>

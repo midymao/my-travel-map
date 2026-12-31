@@ -42,6 +42,13 @@ const menus = [
       <span class="brand-title">Midy's Adventure</span>
     </a>
     <div class="header-actions">
+      <a class="menu-toggle gear-link" href="/gear/" aria-label="Gear" aria-current={["/gear", "/gear/"].includes(Astro.url.pathname) ? "page" : undefined}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 18.5Q6.5 12 9 5.5l7 1Q18 12.5 22 17l-6 1.5Z" stroke-width="1.4" />
+          <path d="M9 5.5q2.5 6.5 7 13M1 18.5h2M21 17h2" stroke-width="1.2" />
+          <path class="tent-door" d="M6 18.5Q8 15 9 12q1 3 3 6.5Z" stroke-width="1.2" />
+        </svg>
+      </a>
       <a class="menu-toggle postcard-link" href="/postcards/" aria-label="Postcard" aria-current={Astro.url.pathname === "/postcards/" ? "page" : undefined}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="2.5" y="5" width="19" height="14" rx="2" stroke-width="1.4" />
@@ -415,17 +422,17 @@ const menus = [
     height: 28px;
     transition: transform 300ms ease-out;
   }
-  .menu-toggle :is(.window, .stamp) {
+  .menu-toggle :is(.window, .stamp, .tent-door) {
     fill: #f2c98a;
     fill-opacity: 0;
     stroke: currentColor;
     transition: stroke 300ms ease-out, fill-opacity 300ms ease-out, filter 300ms ease-out;
   }
-  .header-actions .menu-toggle:is([aria-current="page"], [aria-expanded="true"]) {
+  .header-actions .menu-toggle:is([aria-current="page"], [aria-expanded="true"], .gear-link:active) {
     border: 1px solid rgba(242,201,138,.35);
     color: white;
   }
-  .menu-toggle:is([aria-current="page"], [aria-expanded="true"]) :is(.window, .stamp) {
+  .menu-toggle:is([aria-current="page"], [aria-expanded="true"], .gear-link:active) :is(.window, .stamp, .tent-door) {
     stroke: #f2c98a;
     fill-opacity: 1;
     filter: drop-shadow(0 0 4px rgba(242,201,138,.6));
