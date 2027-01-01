@@ -321,7 +321,7 @@ function playCave() {
   retry.hidden = true
   cave.muted = true
   if (!cave.hasAttribute('src')) cave.src = localVideo || caveSource
-  if (cave.ended) cave.currentTime = 8
+  if (cave.ended) return resumeIdle()
   watchCave()
   cave.play().catch(error => {
     if (error.name === 'NotAllowedError') showRetry()
@@ -353,7 +353,13 @@ cave.addEventListener('timeupdate', watchCave)
 cave.addEventListener('pause', () => {
   if (!cave.ended && caveActive && !document.hidden && !motion.matches && !download) showRetry()
 })
-cave.addEventListener('ended', syncCave)
+// Wait for the seek to finish before play(), which restarts ended media at zero.
+function resumeIdle() {
+  if (!caveActive || motion.matches) return
+  cave.addEventListener('seeked', syncCave, {once:true})
+  cave.currentTime = 8
+}
+cave.addEventListener('ended', resumeIdle)
 document.addEventListener('visibilitychange', syncCave)
 motion.addEventListener('change', syncCave)
 function showScene(startPlayback = true) {
