@@ -282,7 +282,7 @@ function showRetry() {
 }
 
 // Some mobile decoders need byte ranges even when the server returns a full MP4.
-async function recoverCave() {
+async function recoverCave(position = cave.currentTime) {
   if (!caveActive || document.hidden || motion.matches || download) return
   if (localVideo) {
     showRetry()
@@ -290,7 +290,6 @@ async function recoverCave() {
   }
   const controller = new AbortController()
   download = controller
-  const position = cave.currentTime
   try {
     const response = await fetch(caveSource, {signal:controller.signal})
     if (!response.ok) throw new Error('Cave video unavailable')
@@ -343,7 +342,7 @@ retry.addEventListener('click', () => {
   if (cave.error) cave.load()
   playCave()
 })
-cave.addEventListener('error', recoverCave)
+cave.addEventListener('error', () => recoverCave())
 cave.addEventListener('waiting', watchCave)
 cave.addEventListener('playing', () => {
   retry.hidden = true
@@ -356,7 +355,15 @@ cave.addEventListener('pause', () => {
 // Wait for the seek to finish before play(), which restarts ended media at zero.
 function resumeIdle() {
   if (!caveActive || motion.matches) return
-  cave.addEventListener('seeked', syncCave, {once:true})
+  if (!cave.seekable.length || cave.seekable.end(cave.seekable.length - 1) < 8) {
+    recoverCave(8)
+    return
+  }
+  cave.addEventListener('seeked', () => {
+    // A server ignoring byte ranges can silently reset the seek to zero.
+    if (cave.currentTime < 7.95) recoverCave(8)
+    else syncCave()
+  }, {once:true})
   cave.currentTime = 8
 }
 cave.addEventListener('ended', resumeIdle)
