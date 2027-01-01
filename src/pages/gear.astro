@@ -147,9 +147,9 @@ import SiteHeader from "../components/SiteHeader.astro";
     .taihang-stage { background-image:var(--still); }
     .taihang video { visibility:hidden; }
   }
-  /* On a bright meadow, keep contrast local to the selector. */
-  .scenes:has([data-place=taihang][aria-pressed=true]) { background:#10212199; }
-  .scenes:has([data-place=taihang][aria-pressed=true]) button[aria-pressed=false] { color:#ffffffd9; }
+  /* On snow and bright meadows, keep contrast local to the selector. */
+  .scenes:has(:is([data-place=alpine],[data-place=taihang])[aria-pressed=true]) { background:#10212199; }
+  .scenes:has(:is([data-place=alpine],[data-place=taihang])[aria-pressed=true]) button[aria-pressed=false] { color:#ffffffd9; }
   .scenes button[data-retry] svg { display:none; }
   .scenes button[data-retry] span { font-size:12px; }
   .scenes {
