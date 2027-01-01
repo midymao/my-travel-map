@@ -262,33 +262,106 @@ import('./explorer.js')
 const cave = document.querySelector('#cave-film')
 const main = document.querySelector('main')
 const choices = document.querySelectorAll('[data-place]')
-function syncCave() {
-  if (!caveActive || document.hidden || motion.matches) {
-    cave.pause()
-    if (caveActive && motion.matches) {
-      cave.poster = '/gear/cave/still.webp'
-      if (cave.hasAttribute('src')) {
-        cave.removeAttribute('src')
-        cave.load()
-      }
-    }
+const retry = document.querySelector('#cave-retry')
+const caveSource = '/gear/cave/scene.mp4'
+let stallTimer
+let download
+let localVideo
+
+function stopCave() {
+  clearTimeout(stallTimer)
+  download?.abort()
+  download = undefined
+  cave.pause()
+  retry.hidden = true
+}
+
+function showRetry() {
+  clearTimeout(stallTimer)
+  if (caveActive && !document.hidden && !motion.matches) retry.hidden = false
+}
+
+// Some mobile decoders need byte ranges even when the server returns a full MP4.
+async function recoverCave() {
+  if (!caveActive || document.hidden || motion.matches || download) return
+  if (localVideo) {
+    showRetry()
     return
   }
-  if (!cave.hasAttribute('src')) cave.src = '/gear/cave/scene.mp4'
+  const controller = new AbortController()
+  download = controller
+  const position = cave.currentTime
+  try {
+    const response = await fetch(caveSource, {signal:controller.signal})
+    if (!response.ok) throw new Error('Cave video unavailable')
+    const data = await response.blob()
+    if (controller.signal.aborted) return
+    localVideo = URL.createObjectURL(data)
+    cave.src = localVideo
+    if (position > 0) cave.currentTime = position
+    download = undefined
+    playCave()
+  } catch {
+    if (!controller.signal.aborted) showRetry()
+  } finally {
+    if (download === controller) download = undefined
+  }
+}
+
+function watchCave() {
+  clearTimeout(stallTimer)
+  if (!caveActive || document.hidden || motion.matches || download || !retry.hidden) return
+  stallTimer = setTimeout(() => {
+    if (cave.paused || localVideo) showRetry()
+    else recoverCave()
+  }, 4500)
+}
+
+function playCave() {
+  retry.hidden = true
+  cave.muted = true
+  if (!cave.hasAttribute('src')) cave.src = localVideo || caveSource
   if (cave.ended) cave.currentTime = 8
-  cave.play().catch(() => {
-    if (caveActive && cave.paused) cave.poster = '/gear/cave/still.webp'
+  watchCave()
+  cave.play().catch(error => {
+    if (error.name === 'NotAllowedError') showRetry()
+    else if (error.name !== 'AbortError') recoverCave()
   })
 }
-cave.addEventListener('ended',syncCave)
-document.addEventListener('visibilitychange',syncCave)
-motion.addEventListener('change',syncCave)
-function showScene() {
+
+function syncCave() {
+  if (!caveActive || document.hidden || motion.matches) {
+    stopCave()
+    if (motion.matches && cave.hasAttribute('src')) {
+      cave.removeAttribute('src')
+      cave.load()
+    }
+  } else playCave()
+}
+
+retry.addEventListener('click', () => {
+  if (cave.error) cave.load()
+  playCave()
+})
+cave.addEventListener('error', recoverCave)
+cave.addEventListener('waiting', watchCave)
+cave.addEventListener('playing', () => {
+  retry.hidden = true
+  watchCave()
+})
+cave.addEventListener('timeupdate', watchCave)
+cave.addEventListener('pause', () => {
+  if (!cave.ended && caveActive && !document.hidden && !motion.matches && !download) showRetry()
+})
+cave.addEventListener('ended', syncCave)
+document.addEventListener('visibilitychange', syncCave)
+motion.addEventListener('change', syncCave)
+function showScene(startPlayback = true) {
   main.dataset.place = caveActive ? 'cave' : 'alpine'
   for (const button of choices) {
     button.setAttribute('aria-pressed',String(button.dataset.place === main.dataset.place))
   }
-  syncCave()
+  if (startPlayback) syncCave()
 }
 showScene()
 let switching = false
@@ -299,19 +372,25 @@ for (const button of choices) {
     for (const choice of choices) choice.setAttribute('aria-pressed', String(choice === button))
     document.querySelector('#dismiss').click()
     main.classList.add('changing')
+    // Keep play() inside the tap handler, before the asynchronous fade.
+    const enteringCave = button.dataset.place === 'cave'
+    if (enteringCave && !motion.matches) {
+      caveActive = true
+      if (cave.readyState) cave.currentTime = 0
+      playCave()
+    }
     if (!motion.matches) await new Promise(resolve => setTimeout(resolve,330))
-    caveActive = button.dataset.place === 'cave'
+    caveActive = enteringCave
     if (caveActive) {
       film.pause()
       resume = false
       update('ready')
-      if (cave.readyState) cave.currentTime = 0
     }
     const url = new URL(location.href)
     if (caveActive) url.searchParams.set("scene", "cave")
     else url.searchParams.delete("scene")
     history.replaceState(history.state, "", url)
-    showScene()
+    showScene(!caveActive || motion.matches || (cave.paused && retry.hidden && !download))
     if (!caveActive) {
       resize()
       if (low || motion.matches) freeze()
