@@ -107,7 +107,9 @@ function closeDetails() {
   details.classList.remove('open')
   syncViewer()
 }
-document.querySelector('.cave').addEventListener('gear-details', ({detail}) => openDetails(detail.id,detail.card))
+for (const scene of document.querySelectorAll('.cave, .taihang')) {
+  scene.addEventListener('gear-details', ({detail}) => openDetails(detail.id,detail.card))
+}
 async function openDetails(id,caveCard) {
   if((!caveCard && document.body.dataset.mode!=='idle') || !matchMedia('(hover:hover) and (pointer:fine)').matches)return
   const [name, model, rows] = cards[id] ?? caveCard ?? backpackCard

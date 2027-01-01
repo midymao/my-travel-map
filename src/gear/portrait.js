@@ -1,4 +1,7 @@
-let caveActive = new URLSearchParams(location.search).get('scene') === 'cave'
+import { syncTaihang } from './taihang.js'
+const initialPlace = new URLSearchParams(location.search).get('scene')
+let caveActive = initialPlace === 'cave'
+let taihangActive = initialPlace === 'taihang'
 const film = document.querySelector('video')
 const spindrift = document.querySelector('#spindrift')
 const wind = document.querySelector('#alpine-wind')
@@ -83,7 +86,7 @@ function alignWind(now) {
 function syncWind() {
   desktop = getComputedStyle(wind).display !== 'none'
   const enabled = !motion.matches && !low && desktop
-  if (!enabled || (document.hidden || caveActive) || !['playing','idle'].includes(mode)) {
+  if (!enabled || (document.hidden || caveActive || taihangActive) || !['playing','idle'].includes(mode)) {
     wind.pause()
     if (!enabled || mode === 'ready') wind.classList.remove('running')
     return
@@ -126,7 +129,7 @@ function loadSpindrift() {
   spindrift.src = '/gear/Spindrift.mp4'
 }
 function syncSpindrift() {
-  if (mode === 'idle' && !(document.hidden || caveActive) && !low && !motion.matches) {
+  if (mode === 'idle' && !(document.hidden || caveActive || taihangActive) && !low && !motion.matches) {
     loadSpindrift()
     if (desktop && film.ended && !wind.paused && spindrift.paused && spindrift.readyState) {
       spindrift.currentTime = wind.currentTime
@@ -182,7 +185,7 @@ function update(state) {
   syncSpindrift()
   syncWind()
   cancelAnimationFrame(request)
-  if (!(document.hidden || caveActive) && !low && !motion.matches && ['playing','idle'].includes(mode)) {
+  if (!(document.hidden || caveActive || taihangActive) && !low && !motion.matches && ['playing','idle'].includes(mode)) {
     request = requestAnimationFrame(draw)
   }
 }
@@ -202,7 +205,7 @@ resize()
 addEventListener('resize',resize)
 film.muted = true
 film.onplaying = () => {
-  if (document.hidden || caveActive) {
+  if (document.hidden || caveActive || taihangActive) {
     resume = true
     film.pause()
     return
@@ -213,7 +216,7 @@ film.onplaying = () => {
 film.onended = () => update('idle')
 film.onerror = freeze
 document.onvisibilitychange = () => {
-  if (document.hidden || caveActive) {
+  if (document.hidden || caveActive || taihangActive) {
     syncSpindrift()
     syncWind()
     resume = !film.paused
@@ -241,7 +244,7 @@ Promise.all([decoded, sheet.decode()]).then(() => {
   }
   setTimeout(prepare, 950)
 }).catch(() => stage.classList.remove('animated'))
-if (caveActive) update("ready")
+if (caveActive || taihangActive) update("ready")
 else if (motion.matches || low) freeze()
 else {
   film.preload = 'auto'
@@ -251,7 +254,7 @@ else {
   poster.decode().catch(() => {}).then(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (mode !== 'ready' || motion.matches) return
-      if (document.hidden || caveActive) resume = true
+      if (document.hidden || caveActive || taihangActive) resume = true
       else play()
     }))
   })
@@ -418,7 +421,8 @@ cave.addEventListener('ended', resumeIdle)
 document.addEventListener('visibilitychange', syncCave)
 motion.addEventListener('change', syncCave)
 function showScene(startPlayback = true) {
-  main.dataset.place = caveActive ? 'cave' : 'alpine'
+  main.dataset.place = taihangActive ? 'taihang' : caveActive ? 'cave' : 'alpine'
+  syncTaihang(taihangActive)
   for (const button of choices) {
     button.setAttribute('aria-pressed',String(button.dataset.place === main.dataset.place))
   }
@@ -431,6 +435,7 @@ for (const button of choices) {
     if (switching) return
     if (button.dataset.place === main.dataset.place) {
       if (caveActive && retryNeeded) retryPlayback()
+      if (taihangActive) syncTaihang(true)
       return
     }
     switching = true
@@ -451,17 +456,18 @@ for (const button of choices) {
     }
     if (!motion.matches) await new Promise(resolve => setTimeout(resolve,330))
     caveActive = enteringCave
-    if (caveActive) {
+    taihangActive = button.dataset.place === 'taihang'
+    if (caveActive || taihangActive) {
       film.pause()
       resume = false
       update('ready')
     }
     const url = new URL(location.href)
-    if (caveActive) url.searchParams.set("scene", "cave")
+    if (caveActive || taihangActive) url.searchParams.set("scene", button.dataset.place)
     else url.searchParams.delete("scene")
     history.replaceState(history.state, "", url)
     showScene(!caveActive || motion.matches || (cave.paused && !retryNeeded && !download))
-    if (!caveActive) {
+    if (!caveActive && !taihangActive) {
       resize()
       if (low || motion.matches) freeze()
       else {
@@ -473,4 +479,3 @@ for (const button of choices) {
     switching = false
   })
 }
-import './cave-items.js'

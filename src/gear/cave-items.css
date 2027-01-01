@@ -1,13 +1,13 @@
-#cave-items {position:absolute;top:0;left:50%;transform:translateX(-50%);height:100%;width:56.25dvh;pointer-events:none}
-#cave-items .item {pointer-events:fill;stroke:#ffda99;fill:#ffc7750a;stroke-width:1.6;opacity:0;transition:opacity .22s}
-#cave-items .lit {opacity:1;filter:drop-shadow(0 0 3px #ffb442)}
+:is(#cave-items,#taihang-items) {position:absolute;top:0;left:50%;transform:translateX(-50%);height:100%;width:56.25dvh;pointer-events:none}
+:is(#cave-items,#taihang-items) .item {pointer-events:fill;stroke:#ffda99;fill:#ffc7750a;stroke-width:1.6;opacity:0;transition:opacity .22s}
+:is(#cave-items,#taihang-items) .lit {opacity:1;filter:drop-shadow(0 0 3px #ffb442)}
 .gear-label {position:absolute;top:48%;left:max(24px,calc(50% - 54dvh));color:#ffe4b6;font:500 12px/1.5 system-ui;letter-spacing:.1em;text-transform:uppercase;text-shadow:0 2px 6px black;pointer-events:none}
 .gear-label strong {display:block;color:white;font-size:17px;letter-spacing:0;text-transform:none}
 @media(max-aspect-ratio: 3/2),(pointer:coarse){
   .gear-label {top:max(6%,env(safe-area-inset-top));left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}
 }
-#cave-items .item:focus:not(:focus-visible) {outline:none}
-#cave-items .item {-webkit-tap-highlight-color:transparent}
+:is(#cave-items,#taihang-items) .item:focus:not(:focus-visible) {outline:none}
+:is(#cave-items,#taihang-items) .item {-webkit-tap-highlight-color:transparent}
 
 #alpine-label {
   max-width:min(290px,28vw);
@@ -20,4 +20,34 @@
 }
 @media(max-aspect-ratio:3/2),(pointer:coarse) {
   #alpine-label {max-width:94vw;top:auto;bottom:calc(84px + env(safe-area-inset-bottom));white-space:normal;width:max-content}
+}
+
+#taihang-label {
+  text-shadow:0 1px 3px #051322,0 2px 8px #051322;
+}
+#taihang-items .item {
+  stroke:#ffe1a9;
+  stroke-linejoin:round;
+  stroke-linecap:round;
+  fill:#ffc06408;
+  transition:opacity .2s ease-out;
+}
+#taihang-items .item path {
+  vector-effect:non-scaling-stroke;
+  stroke-width:1.15px;
+}
+#taihang-items .lit {
+  filter:drop-shadow(0 0 1px #ffbe63) drop-shadow(0 0 4px #ffaf4480);
+}
+@media (prefers-reduced-motion:reduce) {
+  #taihang-items .item { transition:none; }
+}
+/* Wide film is 2688 x 960. Anchor the original 9:16 interaction mesh to the same cover crop. */
+@media (min-aspect-ratio:14/5) {
+  #taihang-items {
+    top:68%;
+    transform:translate(-50%,-68%);
+    height:calc(100vw * 5 / 14);
+    width:calc(100vw * 5 / 14 * 9 / 16);
+  }
 }
