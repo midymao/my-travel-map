@@ -55,6 +55,7 @@ function animatePortrait(dt) {
   if (tile !== currentTile) {
     strap.drawImage(sheet, tile % 6 * 112, Math.floor(tile / 6) * 104, 112, 104, 0, 0, 112, 104)
     currentTile = tile
+    strap.canvas.dataset.frame = tile
   }
 }
 
@@ -171,6 +172,7 @@ function update(state) {
     idleTime = 0
     strapTime = 10
     currentTile = -1
+    delete strap.canvas.dataset.frame
     torso.style.transform = ''
     strap.clearRect(0, 0, 112, 104)
   }
@@ -209,16 +211,6 @@ film.onplaying = () => {
 }
 film.onended = () => update('idle')
 film.onerror = freeze
-document.querySelector('main').onclick = () => {
-  if (desktop) return
-  if (mode === 'playing') {
-    film.pause()
-    update('paused')
-  } else {
-    if (mode === 'idle') film.currentTime = 0
-    play()
-  }
-}
 document.onvisibilitychange = () => {
   if (document.hidden) {
     syncSpindrift()
@@ -235,6 +227,7 @@ motion.onchange = () => {
     torso.style.transform = ''
     strap.clearRect(0, 0, 112, 104)
     currentTile = -1
+    delete strap.canvas.dataset.frame
     freeze()
   }
   else update(mode)
@@ -260,4 +253,8 @@ else {
       else play()
     }))
   })
+}
+
+if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
+  import('./explorer.js')
 }

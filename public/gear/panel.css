@@ -1,0 +1,99 @@
+.item {cursor:pointer}
+#details {
+  --pad:clamp(22px,2.2vw,38px);
+  position:fixed;
+  z-index:2;
+  top:50%;right:clamp(16px,2.6vw,52px);
+  width:min(30vw,460px);
+  height:min(86dvh,810px);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;
+  color:#fff;
+  border-radius:38px;
+  corner-shape:superellipse(1.55);
+  border:1px solid #ffffff66;
+  background:linear-gradient(155deg,#ffffff35,#e2f0ff12 43%,#10233d57 68%,#0a203780);
+  backdrop-filter:blur(32px) saturate(135%);
+  -webkit-backdrop-filter:blur(32px) saturate(135%);
+  box-shadow:inset 0 1px 1px #ffffff6e,inset 1px 0 2px #ffffff24,0 25px 75px #07152640;
+  transform:translate(125%,-50%);
+  visibility:hidden;
+  transition:transform .46s cubic-bezier(.22,.8,.21,1),visibility 0s .46s;
+}
+#details.open {transform:translate(0,-50%);visibility:visible;transition-delay:0s}
+#dismiss {
+  position:absolute;right:18px;top:18px;z-index:2;
+  border:1px solid #ffffff55;border-radius:50%;width:36px;height:36px;
+  background:#ffffff38;cursor:pointer;color:#112840;
+}
+#dismiss:hover {background:#ffffff80}
+#dismiss::before,#dismiss::after {
+  content:"";position:absolute;top:16px;left:9px;width:16px;height:2px;
+  background:currentColor;border-radius:2px;transform:rotate(45deg)
+}
+#dismiss::after {transform:rotate(-45deg)}
+#product {
+  flex:1;min-height:0;position:relative;cursor:grab;touch-action:none;
+  display:grid;place-items:center;user-select:none;outline-offset:-8px
+}
+#product:active{cursor:grabbing}
+#product canvas {position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 15px 14px #04142748)}
+#product::before {
+  content:"";position:absolute;bottom:3%;width:55%;height:6%;
+  background:radial-gradient(ellipse,#0a193966,transparent 69%);filter:blur(5px)
+}
+#details section {padding:0 var(--pad) clamp(16px,3vh,30px);text-shadow:0 1px 5px #0819304d}
+.brand {font-size:15px;font-weight:600;letter-spacing:.105em;text-transform:uppercase;color:#fff2d9}
+#details h1 {font-size:clamp(30px,2.65vw,42px);letter-spacing:-.045em;margin:3px 0 18px;line-height:1.12;font-weight:600}
+#details dl {margin:0;font-size:clamp(14px,1.07vw,17px)}
+#details dl div {display:flex;justify-content:space-between;padding:clamp(8px,1.4vh,15px) 0;border-top:1px solid #ffffff3d}
+#details dt {color:#ecf4ff}
+#details dd {margin:0;font-weight:600}
+@media(max-width:1000px){#details{width:min(350px,44vw)}}
+@media(max-height:620px){#details{height:96dvh;overflow:auto}#product{min-height:205px}#details h1{margin-bottom:8px}}
+@media(prefers-reduced-motion:reduce){#details{transition:none}}
+
+#dismiss:focus-visible {outline:2px solid white;outline-offset:3px}
+#dismiss:focus:not(:focus-visible){outline:none}
+@media (hover:hover) and (pointer:fine) {
+  #details dl > div {
+    position:relative;
+    isolation:isolate;
+    transition:border-color .22s ease;
+  }
+  #details dl > div::before {
+    content:"";
+    position:absolute;
+    inset:2px -12px;
+    z-index:-1;
+    pointer-events:none;
+    border-radius:13px;
+    corner-shape:superellipse(1.55);
+    background:linear-gradient(165deg,#ffffff26,#e0efff0d);
+    box-shadow:inset 0 0 0 1px #e1f3ff70,inset 0 1px 1px #ffffff66,
+               0 0 10px #b6deff33,0 5px 12px #07193226;
+    opacity:0;
+    transition:opacity .24s ease;
+  }
+  #details dl > div:hover::before {opacity:1}
+  #details dl > div:hover,
+  #details dl > div:hover + div {border-color:transparent}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  #details dl > div::before,
+  #details dl :is(dt,dd) {
+    transition:opacity .24s ease,transform .26s cubic-bezier(.22,.75,.28,1);
+  }
+  #details dl > div:hover::before,
+  #details dl > div:hover :is(dt,dd) {transform:translateY(-2px)}
+}
+
+/* Keep the model area in the layout even when the viewer is empty. */
+#product[hidden] {display:grid;visibility:hidden;pointer-events:none}
+#details h1 {text-wrap:balance}
+#details dl div {gap:10px}
+#details dd {text-align:right}
+
+@media (pointer:coarse), (hover:none) { #details {display:none} }

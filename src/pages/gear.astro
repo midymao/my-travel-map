@@ -8,7 +8,8 @@ import SiteHeader from "../components/SiteHeader.astro";
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gear · Midy's Adventure</title>
 <link rel="stylesheet" href="/gear/portrait.css">
-<script is:inline src="/gear/portrait.js" defer></script>
+<link rel="stylesheet" href="/gear/panel.css">
+<script>import "../gear/portrait.js"</script>
 </head>
 <body class="gear-page">
 <SiteHeader />
@@ -24,6 +25,23 @@ import SiteHeader from "../components/SiteHeader.astro";
   <video id="alpine-wind" muted playsinline loop preload="none" aria-hidden="true"></video>
   <canvas id="weather" aria-hidden="true"></canvas>
 </main>
+<aside id="details" inert aria-labelledby="model-name">
+  <button aria-label="Close details" id="dismiss"></button>
+  <div id="product" tabindex="0" aria-label="Rotate backpack by dragging or using the left and right arrow keys">
+    <span role="status">Loading model…</span>
+  </div>
+  <section>
+    <div class="brand">Osprey</div>
+    <h1 id="model-name">Talon Pro 30</h1>
+    <dl>
+      <div><dt>Capacity</dt><dd>30 L</dd></div>
+      <div><dt>Fabric</dt><dd>NanoFly™</dd></div>
+      <div><dt>Backpanel</dt><dd>AirScape™</dd></div>
+      <div><dt>Hipbelt pockets</dt><dd>2 zippered</dd></div>
+    </dl>
+  </section>
+</aside>
+
 </body>
 </html>
 
