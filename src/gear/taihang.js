@@ -41,8 +41,21 @@ function prepare(video, clip) {
   if (time > 0 && time < 8) video.currentTime = time
 }
 
-// Keep both media elements mounted. Returning to the scene resumes the
-// current phase. Only the idle clip is ever allowed to wrap to zero.
+// Only a deliberate selection restarts the walk. Visibility and rotation
+// events use syncTaihang directly so that they preserve the current phase.
+export function restartTaihang() {
+  completed = false
+  root.removeAttribute('data-rest')
+  for (const video of [intro, idle]) {
+    video.pause()
+    if (video.currentTime > 0) {
+      if (video.seekable.length && video.seekable.start(0) === 0) video.currentTime = 0
+      else video.load()
+    }
+  }
+  syncTaihang(true)
+}
+
 export function syncTaihang(selected) {
   active = selected
   retry(false)
@@ -59,10 +72,12 @@ export function syncTaihang(selected) {
 }
 intro.addEventListener('playing', () => prepare(idle, 'idle'))
 intro.addEventListener('ended', () => {
+  if (!intro.ended) return
   completed = true
   syncTaihang(active)
 })
 idle.addEventListener('playing', () => {
+  if (!completed || idle.paused) return
   root.setAttribute('data-rest', '')
   retry(false)
 })

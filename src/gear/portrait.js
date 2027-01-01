@@ -1,4 +1,4 @@
-import { syncTaihang } from './taihang.js'
+import { restartTaihang, syncTaihang } from './taihang.js'
 const initialPlace = new URLSearchParams(location.search).get('scene')
 let caveActive = initialPlace === 'cave'
 let taihangActive = initialPlace === 'taihang'
@@ -435,7 +435,11 @@ for (const button of choices) {
     if (switching) return
     if (button.dataset.place === main.dataset.place) {
       if (caveActive && retryNeeded) retryPlayback()
-      if (taihangActive) syncTaihang(true)
+      if (taihangActive) {
+        document.querySelector('#dismiss').click()
+        if (button.hasAttribute('data-retry')) syncTaihang(true)
+        else restartTaihang()
+      }
       return
     }
     switching = true
@@ -443,6 +447,7 @@ for (const button of choices) {
     document.querySelector('#dismiss').click()
     main.classList.add('changing')
     // Keep play() inside the tap handler, before the asynchronous fade.
+    if (button.dataset.place === 'taihang') restartTaihang()
     const enteringCave = button.dataset.place === 'cave'
     if (enteringCave && !motion.matches) {
       if (cave.dataset.idle) {
