@@ -11,10 +11,8 @@ pack.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-e
 pack.innerHTML = `
 <style>
   .item { opacity:0;transition:opacity .23s ease;stroke-linejoin:round;stroke-linecap:round }
-  @media (hover:hover) and (pointer:fine) {
-    [data-mode=idle] #idle.decoded ~ svg .item path {pointer-events:fill}
-    [data-mode=idle] #idle.decoded ~ svg .item:hover {opacity:1}
-  }
+  [data-mode=idle] #idle.decoded ~ svg .item path {pointer-events:fill}
+  [data-mode=idle] #idle.decoded ~ svg .item.lit {opacity:1}
 </style>
 <defs>
   <filter id="amber" x="-20%" y="-20%" width="140%" height="140%">
@@ -109,9 +107,10 @@ function closeDetails() {
   details.classList.remove('open')
   syncViewer()
 }
-async function openDetails(id) {
-  if(document.body.dataset.mode!=='idle' || !matchMedia('(hover:hover) and (pointer:fine)').matches)return
-  const [name, model, rows] = cards[id] ?? backpackCard
+document.querySelector('.cave').addEventListener('gear-details', ({detail}) => openDetails(detail.id,detail.card))
+async function openDetails(id,caveCard) {
+  if((!caveCard && document.body.dataset.mode!=='idle') || !matchMedia('(hover:hover) and (pointer:fine)').matches)return
+  const [name, model, rows] = cards[id] ?? caveCard ?? backpackCard
   brand.textContent = name
   title.textContent = model
   specs.replaceChildren(...rows.map(([key, value]) => {
@@ -149,9 +148,42 @@ async function openDetails(id) {
     if(selected===id)statusText.textContent='3D preview unavailable'
   }
 }
-for (const item of pack.querySelectorAll('.item')) {
-  item.addEventListener('click', () => openDetails(item.id))
+const alpineLabel = document.createElement('div')
+alpineLabel.id = 'alpine-label'
+alpineLabel.className = 'gear-label'
+alpineLabel.hidden = true
+const main = stage.parentElement
+main.append(alpineLabel)
+let highlighted
+function highlight(item) {
+  highlighted?.classList.remove('lit')
+  highlighted = item
+  alpineLabel.hidden = !item
+  if (!item) return
+  item.classList.add('lit')
+  const [name, model] = cards[item.id] ?? backpackCard
+  const line = document.createElement('strong')
+  line.textContent = model
+  alpineLabel.replaceChildren(name, line)
 }
+for (const item of pack.querySelectorAll('.item')) {
+  item.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'mouse') highlight(item)
+  })
+  item.addEventListener('pointerleave', event => {
+    if (event.pointerType === 'mouse' && highlighted === item) highlight(null)
+  })
+  item.addEventListener('click', () => {
+    if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
+      highlight(null)
+      openDetails(item.id)
+    } else highlight(item)
+  })
+}
+main.addEventListener('click', event => {
+  if (!event.target.closest('.item')) highlight(null)
+})
+new MutationObserver(() => highlight(null)).observe(main, {attributeFilter:['data-place']})
 dismiss.addEventListener('click',closeDetails)
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape')closeDetails()

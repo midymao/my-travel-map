@@ -1,3 +1,4 @@
+let caveActive = new URLSearchParams(location.search).get('scene') === 'cave'
 const film = document.querySelector('video')
 const spindrift = document.querySelector('#spindrift')
 const wind = document.querySelector('#alpine-wind')
@@ -82,7 +83,7 @@ function alignWind(now) {
 function syncWind() {
   desktop = getComputedStyle(wind).display !== 'none'
   const enabled = !motion.matches && !low && desktop
-  if (!enabled || document.hidden || !['playing','idle'].includes(mode)) {
+  if (!enabled || (document.hidden || caveActive) || !['playing','idle'].includes(mode)) {
     wind.pause()
     if (!enabled || mode === 'ready') wind.classList.remove('running')
     return
@@ -125,7 +126,7 @@ function loadSpindrift() {
   spindrift.src = '/gear/Spindrift.mp4'
 }
 function syncSpindrift() {
-  if (mode === 'idle' && !document.hidden && !low && !motion.matches) {
+  if (mode === 'idle' && !(document.hidden || caveActive) && !low && !motion.matches) {
     loadSpindrift()
     if (desktop && film.ended && !wind.paused && spindrift.paused && spindrift.readyState) {
       spindrift.currentTime = wind.currentTime
@@ -181,7 +182,7 @@ function update(state) {
   syncSpindrift()
   syncWind()
   cancelAnimationFrame(request)
-  if (!document.hidden && !low && !motion.matches && ['playing','idle'].includes(mode)) {
+  if (!(document.hidden || caveActive) && !low && !motion.matches && ['playing','idle'].includes(mode)) {
     request = requestAnimationFrame(draw)
   }
 }
@@ -201,7 +202,7 @@ resize()
 addEventListener('resize',resize)
 film.muted = true
 film.onplaying = () => {
-  if (document.hidden) {
+  if (document.hidden || caveActive) {
     resume = true
     film.pause()
     return
@@ -212,7 +213,7 @@ film.onplaying = () => {
 film.onended = () => update('idle')
 film.onerror = freeze
 document.onvisibilitychange = () => {
-  if (document.hidden) {
+  if (document.hidden || caveActive) {
     syncSpindrift()
     syncWind()
     resume = !film.paused
@@ -240,7 +241,8 @@ Promise.all([decoded, sheet.decode()]).then(() => {
   }
   setTimeout(prepare, 950)
 }).catch(() => stage.classList.remove('animated'))
-if (motion.matches || low) freeze()
+if (caveActive) update("ready")
+else if (motion.matches || low) freeze()
 else {
   film.preload = 'auto'
   // Present the poster before starting the media clock on a cold page.
@@ -249,12 +251,77 @@ else {
   poster.decode().catch(() => {}).then(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (mode !== 'ready' || motion.matches) return
-      if (document.hidden) resume = true
+      if (document.hidden || caveActive) resume = true
       else play()
     }))
   })
 }
 
-if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
-  import('./explorer.js')
+import('./explorer.js')
+
+const cave = document.querySelector('#cave-film')
+const main = document.querySelector('main')
+const choices = document.querySelectorAll('[data-place]')
+function syncCave() {
+  if (!caveActive || document.hidden || motion.matches) {
+    cave.pause()
+    if (caveActive && motion.matches) {
+      cave.poster = '/gear/cave/still.webp'
+      if (cave.hasAttribute('src')) {
+        cave.removeAttribute('src')
+        cave.load()
+      }
+    }
+    return
+  }
+  if (!cave.hasAttribute('src')) cave.src = '/gear/cave/scene.mp4'
+  if (cave.ended) cave.currentTime = 8
+  cave.play().catch(() => {
+    if (caveActive && cave.paused) cave.poster = '/gear/cave/still.webp'
+  })
 }
+cave.addEventListener('ended',syncCave)
+document.addEventListener('visibilitychange',syncCave)
+motion.addEventListener('change',syncCave)
+function showScene() {
+  main.dataset.place = caveActive ? 'cave' : 'alpine'
+  for (const button of choices) {
+    button.setAttribute('aria-pressed',String(button.dataset.place === main.dataset.place))
+  }
+  syncCave()
+}
+showScene()
+let switching = false
+for (const button of choices) {
+  button.addEventListener('click',async () => {
+    if (switching || button.dataset.place === main.dataset.place) return
+    switching = true
+    for (const choice of choices) choice.setAttribute('aria-pressed', String(choice === button))
+    document.querySelector('#dismiss').click()
+    main.classList.add('changing')
+    if (!motion.matches) await new Promise(resolve => setTimeout(resolve,330))
+    caveActive = button.dataset.place === 'cave'
+    if (caveActive) {
+      film.pause()
+      resume = false
+      update('ready')
+      if (cave.readyState) cave.currentTime = 0
+    }
+    const url = new URL(location.href)
+    if (caveActive) url.searchParams.set("scene", "cave")
+    else url.searchParams.delete("scene")
+    history.replaceState(history.state, "", url)
+    showScene()
+    if (!caveActive) {
+      resize()
+      if (low || motion.matches) freeze()
+      else {
+        film.currentTime = 0
+        play()
+      }
+    }
+    main.classList.remove('changing')
+    switching = false
+  })
+}
+import './cave-items.js'

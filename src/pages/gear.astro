@@ -24,7 +24,24 @@ import SiteHeader from "../components/SiteHeader.astro";
   </div>
   <video id="alpine-wind" muted playsinline loop preload="none" aria-hidden="true"></video>
   <canvas id="weather" aria-hidden="true"></canvas>
+  <div class="cave">
+    <video id="cave-film" muted playsinline preload="none" aria-label="探洞者沿绳索下降，悬停观察岩壁"></video>
+  </div>
 </main>
+<div class="scenes" role="group" aria-label="切换探险场景">
+  <button data-place="alpine" aria-pressed="true">
+    <svg viewBox="0 0 32 24" aria-hidden="true">
+      <path d="M1 20 9 9l2.6 3L17 3l6 10 2-2 6 9H1Zm6.3 0 4.3-8M23 13l-2.5 3.4"/>
+      <path d="m13 9.7 2.6.9 1.8-2.1 1.9 2.8 2-.9M17.4 8.5l-1 6.4"/>
+    </svg>Alpine
+  </button>
+  <button data-place="cave" aria-pressed="false">
+    <svg viewBox="0 0 32 24" aria-hidden="true">
+      <path d="M1 20h3l1.1-7.2L9 6.6 16 3l7 2.3 4.2 6.2L29 20h2M4 20h6l1-5.3 2.6-4.1 3.6-1.3 3.9 3.3L23 20h6"/>
+      <path d="m9 6.6 3.2.2 1.2 1.4M23 5.3l-1.8 3.1M14 11l1.1 3.4 1.2-4.6M19 11l.4 2.5"/>
+    </svg>Cave
+  </button>
+</div>
 <aside id="details" inert aria-labelledby="model-name">
   <button aria-label="Close details" id="dismiss"></button>
   <div id="product" tabindex="0" aria-label="Rotate backpack by dragging or using the left and right arrow keys">
@@ -68,6 +85,96 @@ import SiteHeader from "../components/SiteHeader.astro";
     .gear-page :global(.site-header) { transition: none; }
   }
   main { touch-action: pinch-zoom; }
+  main { background:black; transition:opacity .55s ease-out; }
+  .gear-page { background:#07090c; }
+  main.changing { opacity:0; transition-duration:.31s; }
+  .cave { display:none; position:absolute; inset:0; overflow:hidden; background:black; }
+  main[data-place=cave] > :not(.cave) { display:none; }
+  main[data-place=cave] .cave { display:block; }
+  .cave::before {
+    content:""; position:absolute; inset:0;
+    background:url('/gear/cave/panorama.webp') calc(50% + 0.6dvh) center / 234.56dvh 100% no-repeat;
+  }
+  #cave-film {
+    left:50%; transform:translateX(-50%); width:56.25dvh;
+    mask-image:linear-gradient(90deg,transparent 1%,black 16%,black 85%,transparent 99%);
+  }
+  @media (max-aspect-ratio:9/16) {
+    #cave-film { mask-image:none; }
+  }
+  .cave::after {
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:
+      linear-gradient(black,transparent 15%,transparent 82%,black),
+      linear-gradient(90deg,black,transparent 23%,transparent 77%,black),
+      radial-gradient(ellipse 52% 58%,transparent 48%,#0005 78%,black);
+  }
+  .scenes {
+    --ease:cubic-bezier(.22,.72,.2,1);
+    position:fixed; z-index:1; display:flex; isolation:isolate;
+    left:max(32px,env(safe-area-inset-left));
+    bottom:calc(32px + env(safe-area-inset-bottom));
+    font:400 14px/1 -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;
+    letter-spacing:.052em;
+    backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px);
+    background:linear-gradient(0deg,#0a111928,transparent);
+    box-shadow:inset 0 -1px #ffffff40;
+  }
+  /* The leading edge extends first. The trailing edge follows at the scene cut. */
+  .scenes::after {
+    content:""; position:absolute; bottom:0; left:0; right:50%; height:1px;
+    pointer-events:none; background:#fffffff2;
+    transition:left .29s var(--ease) .1s,right .27s var(--ease) .31s;
+  }
+  .scenes:has([data-place=cave][aria-pressed=true])::after {
+    left:50%; right:0;
+    transition-delay:.31s,.1s;
+  }
+  .scenes button {
+    position:relative; display:flex; align-items:center; justify-content:center; gap:11px;
+    width:124px; height:46px; padding:0; border:0; background:transparent;
+    color:#ffffff99; font:inherit; letter-spacing:inherit; cursor:pointer;
+    text-shadow:0 1px 4px #0009; transition:color .32s ease;
+  }
+  .scenes button[aria-pressed=true] { color:white; }
+  .scenes svg {
+    width:25px; fill:none; stroke:currentColor; stroke-width:1.25;
+    stroke-linejoin:round; stroke-linecap:round; filter:drop-shadow(0 1px 2px #0005);
+    transition:transform .45s var(--ease);
+  }
+  .scenes button::after {
+    content:""; position:absolute; left:0; bottom:0; width:1px; height:90%;
+    background:#ffffffe0; transform-origin:bottom; transform:scaleY(0);
+    transition:transform .17s cubic-bezier(.55,0,.8,.3);
+  }
+  .scenes button[aria-pressed=true]::after {
+    transform:scaleY(1); transition:transform .28s var(--ease) .49s;
+  }
+  .scenes button::before {
+    content:""; position:absolute; bottom:0; left:0; width:100%; height:1px;
+    background:#ffffff90; transform:scaleX(0); transform-origin:left;
+    transition:transform .36s var(--ease);
+  }
+  .scenes button:first-child::before { transform-origin:right; }
+  .scenes button:focus-visible { outline:1px solid white; outline-offset:3px; }
+  @media (hover:hover) {
+    .scenes button:hover { color:white; }
+    .scenes button[aria-pressed=false]:hover::before { transform:scaleX(.74); }
+    .scenes button:hover svg { transform:translateY(-1.5px) scale(1.05); }
+  }
+  @media (max-width:760px), (pointer:coarse) {
+    .scenes { left:50%; transform:translateX(-50%); bottom:calc(18px + env(safe-area-inset-bottom)); }
+    .scenes button { width:110px; gap:9px; }
+    .scenes svg { width:23px; }
+  }
+  @media (max-aspect-ratio:3/4) {
+    .cave::after { background:linear-gradient(black,transparent 14%,transparent 82%,black),
+      linear-gradient(90deg,black,transparent 13%,transparent 87%,black); }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    main,.scenes::after,.scenes button,.scenes svg,.scenes button::after,.scenes button::before { transition:none; }
+    .scenes button:hover svg { transform:none; }
+  }
 </style>
 
 <script>
