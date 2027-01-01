@@ -60,7 +60,8 @@ const frames=motion.frames.map(data=>Int8Array.from(atob(data),c=>c.charCodeAt(0
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let last=-1
 function paint(time){
-  const frame=reduced.matches?0:Math.floor((time-8)*24+0.0001)%frames.length
+  const start = film.dataset.idle ? 0 : 8
+  const frame = reduced.matches ? 0 : Math.floor((time-start)*24+0.0001)%frames.length
   const active=root.parentElement.dataset.place==='cave' && frame>=0
   if(!active){
     svg.style.display='none'

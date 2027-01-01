@@ -96,6 +96,12 @@ import SiteHeader from "../components/SiteHeader.astro";
     content:""; position:absolute; inset:0;
     background:url('/gear/cave/panorama.webp') calc(50% + 0.6dvh) center / 234.56dvh 100% no-repeat;
   }
+  .cave:has(#cave-film:not(.running))::before {
+    background-image:url('/gear/cave/still.webp'),url('/gear/cave/panorama.webp');
+    background-size:56.25dvh 100%,234.56dvh 100%;
+    background-position:center,calc(50% + 0.6dvh) center;
+  }
+  #cave-film:not(.running) { opacity:0; }
   #cave-film {
     left:50%; transform:translateX(-50%); width:56.25dvh;
     mask-image:linear-gradient(90deg,transparent 1%,black 16%,black 85%,transparent 99%);

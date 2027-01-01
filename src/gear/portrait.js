@@ -263,7 +263,9 @@ const cave = document.querySelector('#cave-film')
 const main = document.querySelector('main')
 const choices = document.querySelectorAll('[data-place]')
 const retry = document.querySelector('#cave-retry')
-const caveSource = '/gear/cave/scene.mp4'
+const mobileCave = matchMedia('(pointer:coarse), (max-width:760px)').matches
+const caveSource = mobileCave ? '/gear/cave/mobile.mp4' : '/gear/cave/scene.mp4'
+const idleSource = '/gear/cave/mobile-idle.mp4'
 let stallTimer
 let download
 let localVideo
@@ -273,23 +275,26 @@ function stopCave() {
   download?.abort()
   download = undefined
   cave.pause()
+  cave.classList.remove('running')
   retry.hidden = true
 }
 
 function showRetry() {
   clearTimeout(stallTimer)
+  cave.classList.remove('running')
   if (caveActive && !document.hidden && !motion.matches) retry.hidden = false
 }
 
 // Some mobile decoders need byte ranges even when the server returns a full MP4.
 async function recoverCave(position = cave.currentTime) {
   if (!caveActive || document.hidden || motion.matches || download) return
-  if (localVideo) {
+  if (mobileCave || localVideo) {
     showRetry()
     return
   }
   const controller = new AbortController()
   download = controller
+  const timeout = setTimeout(() => controller.abort(), 15000)
   try {
     const response = await fetch(caveSource, {signal:controller.signal})
     if (!response.ok) throw new Error('Cave video unavailable')
@@ -301,8 +306,9 @@ async function recoverCave(position = cave.currentTime) {
     download = undefined
     playCave()
   } catch {
-    if (!controller.signal.aborted) showRetry()
+    if (download === controller) showRetry()
   } finally {
+    clearTimeout(timeout)
     if (download === controller) download = undefined
   }
 }
@@ -319,6 +325,7 @@ function watchCave() {
 function playCave() {
   retry.hidden = true
   cave.muted = true
+  cave.playsInline = true
   if (!cave.hasAttribute('src')) cave.src = localVideo || caveSource
   if (cave.ended) return resumeIdle()
   watchCave()
@@ -331,6 +338,10 @@ function playCave() {
 function syncCave() {
   if (!caveActive || document.hidden || motion.matches) {
     stopCave()
+    if (motion.matches) {
+      delete cave.dataset.idle
+      cave.loop = false
+    }
     if (motion.matches && cave.hasAttribute('src')) {
       cave.removeAttribute('src')
       cave.load()
@@ -339,22 +350,44 @@ function syncCave() {
 }
 
 retry.addEventListener('click', () => {
-  if (cave.error) cave.load()
+  if (cave.error || (mobileCave && cave.readyState < 2)) {
+    if (localVideo) {
+      URL.revokeObjectURL(localVideo)
+      localVideo = undefined
+      cave.src = caveSource
+    }
+    cave.load()
+  }
   playCave()
 })
 cave.addEventListener('error', () => recoverCave())
 cave.addEventListener('waiting', watchCave)
 cave.addEventListener('playing', () => {
+  cave.classList.add('running')
   retry.hidden = true
   watchCave()
 })
 cave.addEventListener('timeupdate', watchCave)
 cave.addEventListener('pause', () => {
-  if (!cave.ended && caveActive && !document.hidden && !motion.matches && !download) showRetry()
+  // WebKit can briefly pause while restarting a native loop.
+  if (cave.loop && cave.currentTime < 0.25) {
+    setTimeout(() => {
+      if (caveActive && cave.loop && cave.paused && retry.hidden) syncCave()
+    }, 250)
+  } else if (!cave.ended && caveActive && !document.hidden && !motion.matches && !download) {
+    showRetry()
+  }
 })
 // Wait for the seek to finish before play(), which restarts ended media at zero.
 function resumeIdle() {
   if (!caveActive || motion.matches) return
+  if (mobileCave) {
+    cave.dataset.idle = 'true'
+    cave.loop = true
+    cave.src = idleSource
+    playCave()
+    return
+  }
   if (!cave.seekable.length || cave.seekable.end(cave.seekable.length - 1) < 8) {
     recoverCave(8)
     return
@@ -388,6 +421,11 @@ for (const button of choices) {
     // Keep play() inside the tap handler, before the asynchronous fade.
     const enteringCave = button.dataset.place === 'cave'
     if (enteringCave && !motion.matches) {
+      if (cave.dataset.idle) {
+        delete cave.dataset.idle
+        cave.loop = false
+        cave.src = caveSource
+      }
       caveActive = true
       if (cave.readyState) cave.currentTime = 0
       playCave()
