@@ -262,7 +262,15 @@ import('./explorer.js')
 const cave = document.querySelector('#cave-film')
 const main = document.querySelector('main')
 const choices = document.querySelectorAll('[data-place]')
-const retry = document.querySelector('#cave-retry')
+const caveButton = document.querySelector('button[data-place="cave"]')
+const caveText = caveButton.querySelector('span')
+let retryNeeded = false
+let pauseTimer
+function setRetry(needed) {
+  retryNeeded = needed
+  caveButton.toggleAttribute('data-retry', needed)
+  caveText.textContent = needed ? '▶  播放 Cave' : 'Cave'
+}
 const mobileCave = matchMedia('(pointer:coarse), (max-width:760px)').matches
 const caveSource = mobileCave ? '/gear/cave/mobile.mp4' : '/gear/cave/scene.mp4'
 const idleSource = '/gear/cave/mobile-idle.mp4'
@@ -271,18 +279,19 @@ let download
 let localVideo
 
 function stopCave() {
+  clearTimeout(pauseTimer)
   clearTimeout(stallTimer)
   download?.abort()
   download = undefined
   cave.pause()
   cave.classList.remove('running')
-  retry.hidden = true
+  setRetry(false)
 }
 
 function showRetry() {
   clearTimeout(stallTimer)
   cave.classList.remove('running')
-  if (caveActive && !document.hidden && !motion.matches) retry.hidden = false
+  if (caveActive && !document.hidden && !motion.matches) setRetry(true)
 }
 
 // Some mobile decoders need byte ranges even when the server returns a full MP4.
@@ -315,7 +324,7 @@ async function recoverCave(position = cave.currentTime) {
 
 function watchCave() {
   clearTimeout(stallTimer)
-  if (!caveActive || document.hidden || motion.matches || download || !retry.hidden) return
+  if (!caveActive || document.hidden || motion.matches || download || retryNeeded) return
   stallTimer = setTimeout(() => {
     if (cave.paused || localVideo) showRetry()
     else recoverCave()
@@ -323,7 +332,7 @@ function watchCave() {
 }
 
 function playCave() {
-  retry.hidden = true
+  setRetry(false)
   cave.muted = true
   cave.playsInline = true
   if (!cave.hasAttribute('src')) cave.src = localVideo || caveSource
@@ -349,7 +358,7 @@ function syncCave() {
   } else playCave()
 }
 
-retry.addEventListener('click', () => {
+function retryPlayback() {
   if (cave.error || (mobileCave && cave.readyState < 2)) {
     if (localVideo) {
       URL.revokeObjectURL(localVideo)
@@ -359,29 +368,35 @@ retry.addEventListener('click', () => {
     cave.load()
   }
   playCave()
-})
+}
 cave.addEventListener('error', () => recoverCave())
 cave.addEventListener('waiting', watchCave)
 cave.addEventListener('playing', () => {
+  clearTimeout(pauseTimer)
+  if (!caveActive || document.hidden || motion.matches || cave.paused) return
   cave.classList.add('running')
-  retry.hidden = true
+  setRetry(false)
   watchCave()
 })
 cave.addEventListener('timeupdate', watchCave)
 cave.addEventListener('pause', () => {
-  // WebKit can briefly pause while restarting a native loop.
-  if (cave.loop && cave.currentTime < 0.25) {
-    setTimeout(() => {
-      if (caveActive && cave.loop && cave.paused && retry.hidden) syncCave()
-    }, 250)
-  } else if (!cave.ended && caveActive && !document.hidden && !motion.matches && !download) {
-    showRetry()
-  }
+  clearTimeout(pauseTimer)
+  if (cave.ended || !caveActive || document.hidden || motion.matches) return
+  // WebKit may emit a transient pause at either side of the loop boundary.
+  pauseTimer = setTimeout(() => {
+    if (caveActive && cave.paused && !cave.ended && !retryNeeded && !download) syncCave()
+  }, 300)
 })
 // Wait for the seek to finish before play(), which restarts ended media at zero.
 function resumeIdle() {
   if (!caveActive || motion.matches) return
   if (mobileCave) {
+    if (cave.dataset.idle) {
+      cave.currentTime = 0
+      if (!cave.ended) playCave()
+      return
+    }
+    cave.classList.remove('running')
     cave.dataset.idle = 'true'
     cave.loop = true
     cave.src = idleSource
@@ -413,7 +428,11 @@ showScene()
 let switching = false
 for (const button of choices) {
   button.addEventListener('click',async () => {
-    if (switching || button.dataset.place === main.dataset.place) return
+    if (switching) return
+    if (button.dataset.place === main.dataset.place) {
+      if (caveActive && retryNeeded) retryPlayback()
+      return
+    }
     switching = true
     for (const choice of choices) choice.setAttribute('aria-pressed', String(choice === button))
     document.querySelector('#dismiss').click()
@@ -441,7 +460,7 @@ for (const button of choices) {
     if (caveActive) url.searchParams.set("scene", "cave")
     else url.searchParams.delete("scene")
     history.replaceState(history.state, "", url)
-    showScene(!caveActive || motion.matches || (cave.paused && retry.hidden && !download))
+    showScene(!caveActive || motion.matches || (cave.paused && !retryNeeded && !download))
     if (!caveActive) {
       resize()
       if (low || motion.matches) freeze()

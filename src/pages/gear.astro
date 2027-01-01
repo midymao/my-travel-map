@@ -25,8 +25,8 @@ import SiteHeader from "../components/SiteHeader.astro";
   <video id="alpine-wind" muted playsinline loop preload="none" aria-hidden="true"></video>
   <canvas id="weather" aria-hidden="true"></canvas>
   <div class="cave">
+    <img id="cave-still" src="/gear/cave/still.webp" alt="" aria-hidden="true">
     <video id="cave-film" poster="/gear/cave/still.webp" muted playsinline preload="none" aria-label="探洞者沿绳索下降，悬停观察岩壁"></video>
-    <button id="cave-retry" hidden>播放洞穴动画</button>
   </div>
 </main>
 <div class="scenes" role="group" aria-label="切换探险场景">
@@ -40,7 +40,7 @@ import SiteHeader from "../components/SiteHeader.astro";
     <svg viewBox="0 0 32 24" aria-hidden="true">
       <path d="M1 20h3l1.1-7.2L9 6.6 16 3l7 2.3 4.2 6.2L29 20h2M4 20h6l1-5.3 2.6-4.1 3.6-1.3 3.9 3.3L23 20h6"/>
       <path d="m9 6.6 3.2.2 1.2 1.4M23 5.3l-1.8 3.1M14 11l1.1 3.4 1.2-4.6M19 11l.4 2.5"/>
-    </svg>Cave
+    </svg><span>Cave</span>
   </button>
 </div>
 <aside id="details" inert aria-labelledby="model-name">
@@ -96,18 +96,14 @@ import SiteHeader from "../components/SiteHeader.astro";
     content:""; position:absolute; inset:0;
     background:url('/gear/cave/panorama.webp') calc(50% + 0.6dvh) center / 234.56dvh 100% no-repeat;
   }
-  .cave:has(#cave-film:not(.running))::before {
-    background-image:url('/gear/cave/still.webp'),url('/gear/cave/panorama.webp');
-    background-size:56.25dvh 100%,234.56dvh 100%;
-    background-position:center,calc(50% + 0.6dvh) center;
-  }
+  #cave-still { position:absolute; top:0; height:100%; pointer-events:none; }
   #cave-film:not(.running) { opacity:0; }
-  #cave-film {
+  #cave-film, #cave-still {
     left:50%; transform:translateX(-50%); width:56.25dvh;
     mask-image:linear-gradient(90deg,transparent 1%,black 16%,black 85%,transparent 99%);
   }
   @media (max-aspect-ratio:9/16) {
-    #cave-film { mask-image:none; }
+    #cave-film, #cave-still { mask-image:none; }
   }
   .cave::after {
     content:""; position:absolute; inset:0; pointer-events:none;
@@ -116,11 +112,8 @@ import SiteHeader from "../components/SiteHeader.astro";
       linear-gradient(90deg,black,transparent 23%,transparent 77%,black),
       radial-gradient(ellipse 52% 58%,transparent 48%,#0005 78%,black);
   }
-  #cave-retry {
-    position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%);
-    padding:12px 20px; color:white; background:#0a1119cc; border:1px solid #ffffff80;
-    border-radius:6px; font:500 14px system-ui,sans-serif; cursor:pointer;
-  }
+  .scenes button[data-retry] svg { display:none; }
+  .scenes button[data-retry] span { font-size:12px; }
   .scenes {
     --ease:cubic-bezier(.22,.72,.2,1);
     position:fixed; z-index:1; display:flex; isolation:isolate;
