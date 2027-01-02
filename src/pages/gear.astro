@@ -1,4 +1,6 @@
 ---
+import HomeLoading from "../components/HomeLoading.astro";
+import CollageHead from "../components/CollageHead.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 ---
 <!doctype html>
@@ -6,6 +8,7 @@ import SiteHeader from "../components/SiteHeader.astro";
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<CollageHead />
 <title>Gear · Midy's Adventure</title>
 <link rel="stylesheet" href="/gear/portrait.css">
 <link rel="stylesheet" href="/gear/panel.css">
@@ -13,10 +16,11 @@ import SiteHeader from "../components/SiteHeader.astro";
 </head>
 <body class="gear-page">
 <SiteHeader />
-<main>
+<HomeLoading gear />
+<main inert>
   <div class="landscape"></div>
   <div class="stage">
-    <video muted playsinline preload="none" poster="/gear/Poster.webp" src="/gear/Intro.mp4" aria-label="雪山上，登山者抬头抱臂"></video>
+    <video muted playsinline preload="none" poster="/gear/Poster.webp" data-src="/gear/Intro.mp4" aria-label="雪山上，登山者抬头抱臂"></video>
     <img id="idle" data-src="/gear/Idle.webp" alt="登山者在山脊上抱臂远眺">
     <canvas id="torso" width="480" height="580" aria-hidden="true"></canvas>
     <canvas id="strap" width="112" height="104" aria-hidden="true"></canvas>
@@ -35,7 +39,7 @@ import SiteHeader from "../components/SiteHeader.astro";
     </div>
   </div>
 </main>
-<div class="scenes" role="group" aria-label="切换探险场景">
+<div inert class="scenes" role="group" aria-label="切换探险场景">
   <button data-place="alpine" aria-pressed="true">
     <svg viewBox="0 0 32 24" aria-hidden="true">
       <path d="M1 20 9 9l2.6 3L17 3l6 10 2-2 6 9H1Zm6.3 0 4.3-8M23 13l-2.5 3.4"/>
@@ -56,9 +60,6 @@ import SiteHeader from "../components/SiteHeader.astro";
 </div>
 <aside id="details" inert aria-labelledby="model-name">
   <button aria-label="Close details" id="dismiss"></button>
-  <div id="product" tabindex="0" aria-label="Rotate backpack by dragging or using the left and right arrow keys">
-    <span role="status">Loading model…</span>
-  </div>
   <section>
     <div class="brand">Osprey</div>
     <h1 id="model-name">Talon Pro 30</h1>
@@ -75,6 +76,7 @@ import SiteHeader from "../components/SiteHeader.astro";
 </html>
 
 <style>
+  .gear-page :global(#details) {height:auto;max-height:86dvh;overflow:auto;padding-top:48px}
   .gear-page {
     --site-header-height: calc(76px + env(safe-area-inset-top));
     font-family: system-ui, sans-serif;

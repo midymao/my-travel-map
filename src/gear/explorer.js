@@ -65,7 +65,7 @@ observer.observe(strap, { attributes:true, attributeFilter:['data-frame'] })
 observer.observe(torso, { attributes:true, attributeFilter:['style'] })
 
 const details = document.querySelector('#details')
-const product = document.querySelector('#product')
+
 const cards = {
   alpha: ['Arc’teryx', 'Alpha Jacket', [
     ['Shell', 'GORE-TEX'], ['Hood', 'StormHood™'], ['Ventilation', 'Pit zips'],
@@ -97,23 +97,14 @@ const backpackCard = [brand.textContent, title.textContent, Array.from(specs.chi
   [row.firstElementChild.textContent, row.lastElementChild.textContent])]
 
 const dismiss = document.querySelector('#dismiss')
-const statusText = product.querySelector('span')
-let viewer, selected, visibleModel
-let detailVersion = 0
-function syncViewer() {
-  viewer?.animate(visibleModel === selected && !details.inert && !document.hidden && !product.hidden)
-}
 function closeDetails() {
-  detailVersion++
-  viewer?.cancelDownload()
   details.inert=true
   details.classList.remove('open')
-  syncViewer()
 }
 for (const scene of document.querySelectorAll('.cave, .taihang')) {
   scene.addEventListener('gear-details', ({detail}) => openDetails(detail.id,detail.card))
 }
-async function openDetails(id,caveCard) {
+function openDetails(id,caveCard) {
   if((!caveCard && document.body.dataset.mode!=='idle') || !matchMedia('(hover:hover) and (pointer:fine)').matches)return
   const [name, model, rows] = cards[id] ?? caveCard ?? backpackCard
   brand.textContent = name
@@ -127,33 +118,9 @@ async function openDetails(id,caveCard) {
     row.append(label, text)
     return row
   }))
-  const version = ++detailVersion
-  selected=id
-  product.hidden = id !== 'osprey' && id !== 'renegade'
-  product.setAttribute('aria-label','Rotate '+model+' by dragging or using the arrow keys')
-  visibleModel=null
-  syncViewer()
   details.inert=false
   details.classList.add('open')
   dismiss.focus({preventScroll:true})
-  if(product.hidden) return viewer?.cancelDownload()
-  statusText.hidden=false
-  statusText.textContent='Loading model…'
-  try {
-    const {createViewer} = await import('./viewer.js')
-    if(version!==detailVersion)return
-    viewer ??= createViewer(product)
-    const scene = await viewer.display(id)
-    if(version!==detailVersion)return
-    viewer.show(id,scene)
-    visibleModel=id
-    statusText.hidden=true
-    syncViewer()
-  } catch(error) {
-    if(version!==detailVersion)return
-    console.error(error)
-    statusText.textContent='3D preview unavailable'
-  }
 }
 const alpineLabel = document.createElement('div')
 alpineLabel.id = 'alpine-label'
@@ -198,4 +165,3 @@ document.addEventListener('keydown',event=>{
 document.addEventListener('pointerdown',event=>{
   if(!details.inert && !details.contains(event.target) && !event.target.closest('.item'))closeDetails()
 })
-document.addEventListener('visibilitychange',syncViewer)

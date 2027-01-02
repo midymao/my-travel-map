@@ -37,9 +37,7 @@ export async function mountAtlas(screen: MediaQueryList) {
     atlas=await res.json();
   } catch (e) {
     mounted=false;
-    window.addEventListener("online", () => void mountAtlas(screen), { once: true });
-    console.warn("China relief unavailable",e);
-    return;
+    throw e;
   }
   const svg=panel.querySelector<SVGSVGElement>(".relief")!;
   const flat=panel.querySelector(".flat")!;

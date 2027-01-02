@@ -1,3 +1,4 @@
+import { paintCollage } from '../components/collage'
 import { prepareCaveItems } from './cave-items.js'
 import { restartTaihang, syncTaihang, prepareTaihangItems } from './taihang.js'
 const initialPlace = new URLSearchParams(location.search).get('scene')
@@ -10,7 +11,7 @@ const still = document.querySelector('#idle')
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const canvas = document.querySelector('#weather')
 const ctx = canvas.getContext('2d')
-const low = navigator.connection?.saveData || navigator.deviceMemory <= 2
+
 let mode = 'ready'
 let resume = false
 let request = 0
@@ -86,7 +87,7 @@ function alignWind(now) {
 
 function syncWind() {
   desktop = getComputedStyle(wind).display !== 'none'
-  const enabled = !motion.matches && !low && desktop
+  const enabled = !motion.matches && desktop
   if (!enabled || (document.hidden || caveActive || taihangActive) || !['playing','idle'].includes(mode)) {
     wind.pause()
     if (!enabled || mode === 'ready') wind.classList.remove('running')
@@ -130,7 +131,7 @@ function loadSpindrift() {
   spindrift.src = '/gear/Spindrift.mp4'
 }
 function syncSpindrift() {
-  if (mode === 'idle' && !(document.hidden || caveActive || taihangActive) && !low && !motion.matches) {
+  if (mode === 'idle' && !(document.hidden || caveActive || taihangActive) && !motion.matches) {
     loadSpindrift()
     if (desktop && film.ended && !wind.paused && spindrift.paused && spindrift.readyState) {
       spindrift.currentTime = wind.currentTime
@@ -186,7 +187,7 @@ function update(state) {
   syncSpindrift()
   syncWind()
   cancelAnimationFrame(request)
-  if (!(document.hidden || caveActive || taihangActive) && !low && !motion.matches && ['playing','idle'].includes(mode)) {
+  if (!(document.hidden || caveActive || taihangActive) && !motion.matches && ['playing','idle'].includes(mode)) {
     request = requestAnimationFrame(draw)
   }
 }
@@ -235,7 +236,10 @@ motion.onchange = () => {
     delete strap.canvas.dataset.frame
     freeze()
   }
-  else update(mode)
+  else {
+    if (preparingAlpine && sheet.naturalWidth) stage.classList.add('animated')
+    update(mode)
+  }
 }
 function prepareScene(place) {
   if (place === 'cave') return prepareCaveItems()
@@ -244,34 +248,104 @@ function prepareScene(place) {
   preparingAlpine = true
   still.src = still.dataset.src
   const decoded = still.decode().then(() => still.classList.add('decoded'))
-  if (low) {
-    decoded.catch(() => { preparingAlpine = false })
-    return
-  }
   sheet.src = '/gear/Strap.webp'
-  Promise.all([decoded, sheet.decode()]).then(() => {
-    setTimeout(() => {
-      prepareTorso()
-      stage.classList.add('animated')
-    }, 950)
-  }).catch(() => { preparingAlpine = false })
-}
-prepareScene(initialPlace)
-if (caveActive || taihangActive) update("ready")
-else if (motion.matches || low) freeze()
-else {
-  film.preload = 'auto'
-  // Present the poster before starting the media clock on a cold page.
-  const poster = new Image()
-  poster.src = film.poster
-  poster.decode().catch(() => {}).then(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (mode !== 'ready' || motion.matches) return
-      if (document.hidden || caveActive || taihangActive) resume = true
-      else play()
-    }))
+  return Promise.all([decoded, sheet.decode()]).then(() => {
+    prepareTorso()
+    stage.classList.toggle('animated', !motion.matches)
   })
 }
+
+const loader = document.querySelector('.home-loading')
+const retry = loader.querySelector('[data-load-retry]')
+const enter = loader.querySelector('[data-play-gear]')
+const detail = loader.querySelector('[data-load-detail]')
+let playbackTimer
+function revealGear() {
+  clearTimeout(playbackTimer)
+  loader.hidden = true
+  delete document.documentElement.dataset.homeLoadingActive
+  document.querySelectorAll('.site-header,main,.scenes').forEach(el => el.inert = false)
+}
+function promptPlay() {
+  if (loader.hidden || motion.matches || !retry.hidden) return
+  enter.hidden = false
+  detail.textContent = '雪山已准备好'
+}
+function failed() {
+  clearTimeout(playbackTimer)
+  enter.hidden = true
+  retry.hidden = false
+  detail.textContent = '资源加载失败，请重试'
+}
+retry.onclick = () => location.reload()
+function startFilm() {
+  enter.hidden = true
+  clearTimeout(playbackTimer)
+  playbackTimer = setTimeout(promptPlay, 3500)
+  film.play().catch(promptPlay)
+}
+enter.onclick = startFilm
+function cacheVideo(video, src) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open('GET', src)
+    request.setRequestHeader('Range', 'bytes=0-')
+    request.responseType = 'blob'
+    request.timeout = 45000
+    request.onerror = request.ontimeout = () => reject(new Error(src))
+    request.onload = () => {
+      const size = request.response?.size
+      const range = request.getResponseHeader('Content-Range')
+      const complete = request.status === 200 ||
+        (request.status === 206 && range === 'bytes 0-' + (size - 1) + '/' + size)
+      if (!complete || !size) {
+        reject(new Error(src))
+        return
+      }
+      video.preload = 'auto'
+      video.src = URL.createObjectURL(request.response)
+      resolve()
+    }
+    request.send()
+  })
+}
+async function startGear() {
+  await paintCollage()
+  if (caveActive || taihangActive) {
+    prepareScene(initialPlace)
+    update('ready')
+    revealGear()
+    return
+  }
+  const assets = [prepareScene('alpine')]
+  const images = [film.poster]
+  if (getComputedStyle(document.querySelector('.landscape')).backgroundImage !== 'none') images.push('/gear/Panorama.webp')
+  if (stage.classList.contains('extended')) images.push('/gear/Sky.webp')
+  for (const url of images) {
+    const image = new Image()
+    image.src = url
+    assets.push(image.decode())
+  }
+  if (!motion.matches) {
+    assets.push(cacheVideo(film, film.dataset.src), cacheVideo(spindrift, '/gear/Spindrift.mp4'))
+    if (desktop) assets.push(cacheVideo(wind, '/gear/AlpineWind.mp4'))
+  }
+  await Promise.all(assets)
+  if (motion.matches) {
+    freeze()
+    revealGear()
+    return
+  }
+  function checkPlayback() {
+    if (film.paused || film.currentTime <= 0) return
+    film.removeEventListener('timeupdate', checkPlayback)
+    revealGear()
+  }
+  film.addEventListener('timeupdate', checkPlayback)
+  film.onerror = () => loader.hidden ? freeze() : failed()
+  startFilm()
+}
+startGear().catch(failed)
 
 import('./explorer.js')
 
@@ -449,7 +523,7 @@ for (const button of choices) {
     // in the new tap handler so mobile browsers retain the user gesture.
     const changing = main.classList.contains('changing')
     if (changing && button.getAttribute('aria-pressed') === 'true') return
-    prepareScene(button.dataset.place)
+    prepareScene(button.dataset.place)?.catch(failed)
     if (!changing && button.dataset.place === main.dataset.place) {
       if (caveActive && retryNeeded) retryPlayback()
       if (taihangActive) {
@@ -492,8 +566,9 @@ for (const button of choices) {
     showScene(!caveActive || motion.matches || (cave.paused && !retryNeeded && !download))
     if (!caveActive && !taihangActive) {
       resize()
-      if (low || motion.matches) freeze()
+      if (motion.matches) freeze()
       else {
+        if (!film.hasAttribute('src')) film.src = film.dataset.src
         film.currentTime = 0
         play()
       }

@@ -1,10 +1,10 @@
 ---
-interface Props { residence?: boolean; postcards?: boolean }
-const { residence = false, postcards = false } = Astro.props;
-const title = postcards ? "Preparing your postcards" : residence ? "Preparing your residence page" : "Preparing your travel map";
+interface Props { gear?: boolean; residence?: boolean; postcards?: boolean }
+const { gear = false, residence = false, postcards = false } = Astro.props;
+const title = gear ? "Preparing your gear" : postcards ? "Preparing your postcards" : residence ? "Preparing your residence page" : "Preparing your travel map";
 ---
 <div class="home-loading" data-home-loading={!residence ? '' : undefined}
-  data-residence-loading={residence ? '' : undefined} data-map-loading={!residence && !postcards ? '' : undefined}
+  data-residence-loading={residence ? '' : undefined} data-map-loading={!gear && !residence && !postcards ? '' : undefined}
   hidden={residence} role="status" aria-live="polite"
   aria-label={title}>
   <div class="loading-content">
@@ -16,10 +16,10 @@ const title = postcards ? "Preparing your postcards" : residence ? "Preparing yo
     </svg>
     <p class="brand">Midy's Adventure</p>
     <h1 data-load-title>{title}</h1>
-    <p class="detail" data-load-detail>{postcards ? 'Loading high-resolution postcards…' : residence ? 'Loading photographs…' : 'Loading the globe and your places…'}</p>
-    <progress data-load-progress aria-label={postcards ? 'Postcard preparation in progress' : residence ? 'Photo loading in progress' : 'Map preparation in progress'}></progress>
+    <p class="detail" data-load-detail>{gear ? "Preparing the mountain…" : postcards ? 'Loading high-resolution postcards…' : residence ? 'Loading photographs…' : 'Loading the globe and your places…'}</p>
+    <progress data-load-progress aria-label={gear ? title : postcards ? 'Postcard preparation in progress' : residence ? 'Photo loading in progress' : 'Map preparation in progress'}></progress>
     {!residence && <button type="button" data-load-retry hidden>Try again</button>}
-    {!residence && !postcards && <button type="button" data-load-continue hidden>Continue to site</button>}
+    {gear && <button type="button" data-play-gear hidden>点击进入 · Play</button>}
   </div>
 </div>
 <script is:inline>
@@ -30,20 +30,10 @@ const title = postcards ? "Preparing your postcards" : residence ? "Preparing yo
   if (isResidence) residenceLoader.hidden = false;
   if (residenceLoader?.hasAttribute("data-map-loading")) {
     const retry = residenceLoader.querySelector("[data-load-retry]");
-    const continueButton = residenceLoader.querySelector("[data-load-continue]");
     retry.addEventListener("click", () => location.reload());
-    continueButton.addEventListener("click", () => {
-      residenceLoader.hidden = true;
-      delete document.documentElement.dataset.homeLoadingActive;
-      document.querySelector("[data-home-content]")?.removeAttribute("inert");
-      const header = document.querySelector(".site-header");
-      header?.removeAttribute("inert");
-      header?.querySelector("a")?.focus({ preventScroll: true });
-    });
     setTimeout(() => {
       if (residenceLoader.hidden) return;
       retry.hidden = false;
-      continueButton.hidden = false;
     }, 12000);
   }
 </script>
