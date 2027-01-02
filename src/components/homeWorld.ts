@@ -1,3 +1,4 @@
+import { mapJSON, mapResource } from "./mapResources";
 import { takePhoto } from "./cityPhotos";
 import Globe from "globe.gl";
 import { setupPhotoTilt } from "./photoTilt.mjs";
@@ -144,7 +145,7 @@ const coarse = window.matchMedia("(pointer: coarse)").matches;
 if (loadingPage && !loadingPage.hidden && homeContent) homeContent.inert = true;
 function loadStage(detail: string) {
   if (!loadingPage || loadingPage.hidden) return;
-  if (loadingDetail) loadingDetail.textContent = detail;
+  if (loadingDetail && !loadingPage.querySelector("[data-resource]")) loadingDetail.textContent = detail;
 }
 function paintLoading() {
   return new Promise<void>(resolve => {
@@ -308,13 +309,9 @@ async function init(root: HTMLElement, ready: Promise<unknown>) {
   const loader = new TextureLoader();
   async function loadDayTexture() {
     const source = textureLimit <= 4096 ? "/textures/earth-day-4k.webp" : "/textures/earth-day-8k.jpg";
-    let texture: Texture<HTMLImageElement | HTMLCanvasElement>;
-    try {
-      texture = await loader.loadAsync(source);
-    } catch (err) {
-      if (source === "/textures/earth-day-8k.jpg") throw err;
-      texture = await loader.loadAsync("/textures/earth-day-8k.jpg");
-    }
+    const texture: Texture<HTMLImageElement | HTMLCanvasElement> = await mapResource(
+      "地球纹理", source, url => loader.loadAsync(url)
+    );
     const image = texture.image;
     const scale = Math.min(1, textureLimit / Math.max(image.width, image.height));
     if (scale < 1) {
@@ -337,18 +334,8 @@ async function init(root: HTMLElement, ready: Promise<unknown>) {
     return result;
   });
   // Build the boundaries while the full-resolution texture is downloading.
-  const countriesReady = baseReady(fetch("/data/home-countries.json").then((r) => {
-    if (!r.ok) throw new Error(`国家边界加载失败：HTTP ${r.status}`);
-    return r.json();
-  }));
-  const provincesReady = baseReady(fetch("/data/china-provinces.geo.json").then((r) => {
-    if (!r.ok) throw new Error(`省级边界加载失败：HTTP ${r.status}`);
-    return r.json();
-  }).then(data => data.features).catch(err => {
-    console.warn("[globe] 中国省级高亮暂不可用", err);
-    return [];
-  }));
-
+  const countriesReady = baseReady(mapJSON("世界地图", "/data/home-countries.json"));
+  const provincesReady = baseReady(mapJSON("省份边界", "/data/china-provinces.geo.json").then(data => data.features));
   // Country outlines plus selected Chinese provinces; China has no national outline.
   const countryByNumeric = new Map<number, Country>();
   countries.forEach((c) => {
@@ -1855,13 +1842,13 @@ async function init(root: HTMLElement, ready: Promise<unknown>) {
     }
   }
 
-  loadStage("Preparing city photographs…");
+  loadStage("Preparing maps and city photographs…");
   await ready;
   // Let ResizeObserver apply the portrait projection before the first draw.
   // A resize after resumeAnimation would clear the newly revealed canvas.
   if (coarse) {
     await paintLoading();
-    requestAnimationFrame(enterHome);
+    enterHome();
     return;
   }
   try {
@@ -1880,9 +1867,8 @@ async function init(root: HTMLElement, ready: Promise<unknown>) {
     finally { clearTimeout(shaderDeadline); }
     loadStage("Ready to explore");
   } finally {
-    // resumeAnimation draws synchronously and queues its next draw. Start
-    // inside rAF to avoid submitting two WebGL frames before the first paint.
-    requestAnimationFrame(enterHome);
+    await paintLoading();
+    enterHome();
   }
 }
 

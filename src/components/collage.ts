@@ -3,6 +3,15 @@ export async function paintCollage() {
   image.fetchPriority = "high";
   const layout = matchMedia("(orientation: portrait)").matches ? "portrait" : "desktop";
   image.src = "/images/loading-collage-30-" + layout + ".webp";
-  await image.decode().catch(() => {});
-  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  await Promise.race([
+    image.decode().catch(() => {}),
+    new Promise(resolve => setTimeout(resolve, 1800))
+  ]);
+  await new Promise<void>(resolve => {
+    const timer = setTimeout(resolve, 150);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      clearTimeout(timer);
+      resolve();
+    }));
+  });
 }

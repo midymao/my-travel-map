@@ -20,7 +20,7 @@ import SiteHeader from "../components/SiteHeader.astro";
 <main inert>
   <div class="landscape"></div>
   <div class="stage">
-    <video muted playsinline preload="none" poster="/gear/Poster.webp" data-src="/gear/Intro.mp4" aria-label="雪山上，登山者抬头抱臂"></video>
+    <video muted playsinline webkit-playsinline="true" x5-playsinline="true" preload="none" poster="/gear/Poster.webp" data-src="/gear/Intro.mp4" aria-label="雪山上，登山者抬头抱臂"></video>
     <img id="idle" data-src="/gear/Idle.webp" alt="登山者在山脊上抱臂远眺">
     <canvas id="torso" width="480" height="580" aria-hidden="true"></canvas>
     <canvas id="strap" width="112" height="104" aria-hidden="true"></canvas>
@@ -44,7 +44,7 @@ import SiteHeader from "../components/SiteHeader.astro";
     <svg viewBox="0 0 32 24" aria-hidden="true">
       <path d="M1 20 9 9l2.6 3L17 3l6 10 2-2 6 9H1Zm6.3 0 4.3-8M23 13l-2.5 3.4"/>
       <path d="m13 9.7 2.6.9 1.8-2.1 1.9 2.8 2-.9M17.4 8.5l-1 6.4"/>
-    </svg>Alpine
+    </svg><span>Alpine</span>
   </button>
   <button data-place="cave" aria-pressed="false">
     <svg viewBox="0 0 32 24" aria-hidden="true">

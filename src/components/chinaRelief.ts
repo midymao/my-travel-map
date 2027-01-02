@@ -1,3 +1,4 @@
+import { mapJSON } from "./mapResources";
 import {setupPhotoTilt} from "./photoTilt.mjs";
 type Region = { code:string; name:string; d:string; box:number[] };
 type Atlas = { regions:Region[]; lit:string[]; lines:string };
@@ -30,15 +31,7 @@ export async function mountAtlas(screen: MediaQueryList) {
   const variant=mobile.matches ? "mobile" : "desktop";
   snapshot.setAttribute("href",`/data/atlas-snapshot-${variant}.webp`);
   const decoded=snapshot.decode?.().then(()=>true,()=>false) ?? Promise.resolve(false);
-  let atlas:Atlas;
-  try {
-    const res=await fetch("/data/china-relief.json",{priority:"low",signal:AbortSignal.timeout?.(15000)});
-    if(!res.ok) throw Error(String(res.status));
-    atlas=await res.json();
-  } catch (e) {
-    mounted=false;
-    throw e;
-  }
+  const atlas: Atlas = await mapJSON("中国地图", "/data/china-relief.json");
   const svg=panel.querySelector<SVGSVGElement>(".relief")!;
   const flat=panel.querySelector(".flat")!;
   const faces=svg.querySelector(".faces")!;

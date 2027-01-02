@@ -19,7 +19,6 @@ const title = gear ? "Preparing your gear" : postcards ? "Preparing your postcar
     <p class="detail" data-load-detail>{gear ? "Preparing the mountain…" : postcards ? 'Loading high-resolution postcards…' : residence ? 'Loading photographs…' : 'Loading the globe and your places…'}</p>
     <progress data-load-progress aria-label={gear ? title : postcards ? 'Postcard preparation in progress' : residence ? 'Photo loading in progress' : 'Map preparation in progress'}></progress>
     {!residence && <button type="button" data-load-retry hidden>Try again</button>}
-    {gear && <button type="button" data-play-gear hidden>点击进入 · Play</button>}
   </div>
 </div>
 <script is:inline>
@@ -30,11 +29,13 @@ const title = gear ? "Preparing your gear" : postcards ? "Preparing your postcar
   if (isResidence) residenceLoader.hidden = false;
   if (residenceLoader?.hasAttribute("data-map-loading")) {
     const retry = residenceLoader.querySelector("[data-load-retry]");
-    retry.addEventListener("click", () => location.reload());
+    retry.addEventListener("click", () => {
+      if (!retry.hasAttribute("data-resource")) location.reload();
+    }, { passive: true });
     setTimeout(() => {
       if (residenceLoader.hidden) return;
       retry.hidden = false;
-    }, 12000);
+    }, 25000);
   }
 </script>
 {!residence && <noscript><style>.home-loading { display: none !important; }</style><p>{postcards ? 'Please enable JavaScript to view the interactive postcards.' : 'Please enable JavaScript to view the interactive map.'}</p></noscript>}

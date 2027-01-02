@@ -213,6 +213,8 @@ film.onplaying = () => {
     return
   }
   ctx.clearRect(0,0,canvas.width,canvas.height)
+  delete alpineButton.dataset.retry
+  alpineButton.querySelector('span').textContent = 'Alpine'
   update('playing')
 }
 film.onended = () => update('idle')
@@ -257,34 +259,45 @@ function prepareScene(place) {
 
 const loader = document.querySelector('.home-loading')
 const retry = loader.querySelector('[data-load-retry]')
-const enter = loader.querySelector('[data-play-gear]')
+const alpineButton = document.querySelector('button[data-place=alpine]')
 const detail = loader.querySelector('[data-load-detail]')
 let playbackTimer
 function revealGear() {
   clearTimeout(playbackTimer)
+  document.removeEventListener('WeixinJSBridgeReady', startFilm)
   loader.hidden = true
   delete document.documentElement.dataset.homeLoadingActive
   document.querySelectorAll('.site-header,main,.scenes').forEach(el => el.inert = false)
 }
-function promptPlay() {
-  if (loader.hidden || motion.matches || !retry.hidden) return
-  enter.hidden = false
-  detail.textContent = '雪山已准备好'
+function enterIdle() {
+  if (loader.hidden || !retry.hidden) return
+  freeze()
+  if (!motion.matches) {
+    alpineButton.dataset.retry = ''
+    alpineButton.querySelector('span').textContent = '▶ Alpine'
+  }
+  revealGear()
 }
 function failed() {
   clearTimeout(playbackTimer)
-  enter.hidden = true
   retry.hidden = false
   detail.textContent = '资源加载失败，请重试'
 }
 retry.onclick = () => location.reload()
 function startFilm() {
-  enter.hidden = true
+  if (loader.hidden || motion.matches) return
+  film.muted = true
+  film.defaultMuted = true
   clearTimeout(playbackTimer)
-  playbackTimer = setTimeout(promptPlay, 3500)
-  film.play().catch(promptPlay)
+  playbackTimer = setTimeout(enterIdle, 2500)
+  film.play()?.catch(() => {
+    // Give WeChat's bridge a chance to become ready before showing the idle scene.
+    if (film.paused && !loader.hidden) {
+      clearTimeout(playbackTimer)
+      playbackTimer = setTimeout(enterIdle, 600)
+    }
+  })
 }
-enter.onclick = startFilm
 function cacheVideo(video, src) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
@@ -342,7 +355,8 @@ async function startGear() {
     revealGear()
   }
   film.addEventListener('timeupdate', checkPlayback)
-  film.onerror = () => loader.hidden ? freeze() : failed()
+  film.onerror = () => loader.hidden ? freeze() : enterIdle()
+  document.addEventListener('WeixinJSBridgeReady', startFilm, {once:true})
   startFilm()
 }
 startGear().catch(failed)
@@ -525,6 +539,9 @@ for (const button of choices) {
     if (changing && button.getAttribute('aria-pressed') === 'true') return
     prepareScene(button.dataset.place)?.catch(failed)
     if (!changing && button.dataset.place === main.dataset.place) {
+      if (button === alpineButton && button.hasAttribute('data-retry') && !motion.matches) {
+        film.play()?.catch(freeze)
+      }
       if (caveActive && retryNeeded) retryPlayback()
       if (taihangActive) {
         document.querySelector('#dismiss').click()
