@@ -1,34 +1,32 @@
-export async function preloadPostcards(packs, cache, onProgress) {
-  const total = packs.reduce((sum, pack) => sum + pack.entries.length, 0);
-  onProgress(cache.size, total);
-  async function load(pack) {
-    if (pack.entries.every(entry => cache.has(entry.id))) return;
-    const response = await fetch(pack.url, { signal: AbortSignal.timeout(60000) });
-    if (!response.ok) throw new Error("Postcard pack unavailable");
-    const blob = await response.blob();
-    if (blob.size !== pack.entries.reduce((sum, entry) => sum + entry.size, 0)) throw new Error("Incomplete pack");
-    let offset = 0;
-    for (const entry of pack.entries) {
-      const start = offset;
-      offset += entry.size;
-      if (cache.has(entry.id)) continue;
-      const objectUrl = URL.createObjectURL(blob.slice(start, offset, "image/webp"));
-      try {
-        const image = new Image();
-        image.src = objectUrl;
-        await image.decode();
-        cache.set(entry.id, image);
-        onProgress(cache.size, total);
-      } catch {
-        URL.revokeObjectURL(objectUrl);
-      }
+// A cover is already available as an individual full-resolution WebP.
+// Share in-flight decodes with adjacent-card prefetches and allow failed requests to retry.
+export function createCoverLoader(maxEntries = 6) {
+  const entries = new Map();
+  return function load(card, priority = "high") {
+    const existing = entries.get(card.id);
+    if (existing) {
+      if (priority === "high") existing.image.fetchPriority = priority;
+      entries.delete(card.id);
+      entries.set(card.id, existing);
+      return existing.ready;
     }
-  }
-  await Promise.allSettled(packs.map(load));
-  return cache.size === total;
+    const image = new Image();
+    image.decoding = "async";
+    image.fetchPriority = priority;
+    image.src = card.fullImage;
+    // The page and form must recover even if the connection stalls indefinitely.
+    const timeout = setTimeout(() => image.removeAttribute("src"), 30000);
+    const ready = image.decode().then(() => image).catch(error => {
+      if (entries.get(card.id)?.image === image) entries.delete(card.id);
+      throw error;
+    }).finally(() => clearTimeout(timeout));
+    entries.set(card.id, { image, ready });
+    if (entries.size > maxEntries) entries.delete(entries.keys().next().value);
+    return ready;
+  };
 }
 
-export function setupAlbum(cards, onSelect, cache) {
+export function setupAlbum(cards, onSelect, load, onPending) {
   const get = (selector) => document.querySelector(selector);
   const stage = get(".stage");
   const sheet = get(".sheet");
@@ -90,19 +88,23 @@ export function setupAlbum(cards, onSelect, cache) {
   }
   get(".covers").onchange = async (e) => {
     const card = cards.find(c => c.id === e.target.value);
+    if (!card) return;
     const ticket = ++version;
-    selected = card;
-    onSelect(card);
     animation?.cancel();
+    onPending(true);
     flipping = true;
     aim(0,0);
     try {
+      const cover = await load(card);
+      if (ticket !== version) return;
       const fade = reduced.matches;
       const face = (angle,opacity) => fade ? {opacity} : {transform:`perspective(800px) rotateY(${angle}deg)`};
       animation = flip.animate([face(0,1),face(90,0)],{duration:fade?90:250,fill:"forwards",easing:"ease-in"});
       await animation.finished;
       if (ticket !== version) return;
-      image.src = cache.get(card.id).src;
+      image.src = cover.src;
+      selected = card;
+      onSelect(card);
       image.alt = card.scene;
       get("#cover-title b").textContent = card.destination;
       get("#cover-title span").textContent = card.title;
@@ -110,8 +112,17 @@ export function setupAlbum(cards, onSelect, cache) {
       animation = flip.animate([face(-90,0),face(0,1)],{duration:fade?90:250,easing:"ease-out"});
       await animation.finished;
     } catch {
-      // A later selection can interrupt this animation.
-    } finally { if (ticket === version) { flipping = false; aim(gyroX,gyroY); } }
+      if (ticket !== version) return;
+      animation?.cancel();
+      for (const radio of document.querySelectorAll('.covers input')) radio.checked = radio.value === selected.id;
+      get("#form-status").textContent = "封面加载失败，请重新选择。";
+    } finally {
+      if (ticket === version) {
+        flipping = false;
+        aim(gyroX,gyroY);
+        onPending(false);
+      }
+    }
   };
   for (const tile of document.querySelectorAll(".cover-grid label")) {
     tile.onpointerenter = tile.onpointermove = e => {

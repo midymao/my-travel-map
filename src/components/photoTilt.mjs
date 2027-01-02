@@ -15,6 +15,7 @@ export function tiltAngles([x,y,z], [x0,y0,z0], angle) {
   return [limit(dy*c - dx*s), limit(dx*c + dy*s)];
 }
 
+/** @param {((pitch: number, yaw: number) => void) | null} [onAngles] */
 export function setupPhotoTilt(control, photo, onAngles = null) {
   const button = control.querySelector("button");
   const status = control.querySelector("span");

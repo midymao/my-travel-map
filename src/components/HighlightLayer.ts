@@ -102,7 +102,7 @@ function borderGeometry(positions: number[], regions: number[]) {
 
   // Contiguous edges usually follow a coastline. Keep its original draw order
   // and only rewrite the shared index buffer when a batch crosses the view.
-  const batches = [];
+  const batches: { bounds: Sphere; indices: Uint32Array; shown: boolean }[] = [];
   const batchSize = 32;
   const point = new Vector3();
   for (let i = 0; i < count; i += batchSize) {

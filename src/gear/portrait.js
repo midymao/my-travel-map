@@ -1,4 +1,5 @@
-import { restartTaihang, syncTaihang } from './taihang.js'
+import { prepareCaveItems } from './cave-items.js'
+import { restartTaihang, syncTaihang, prepareTaihangItems } from './taihang.js'
 const initialPlace = new URLSearchParams(location.search).get('scene')
 let caveActive = initialPlace === 'cave'
 let taihangActive = initialPlace === 'taihang'
@@ -21,7 +22,7 @@ const stage = document.querySelector('.stage')
 const torso = document.querySelector('#torso')
 const strap = document.querySelector('#strap').getContext('2d')
 const sheet = new Image()
-sheet.src = '/gear/Strap.webp'
+let preparingAlpine = false
 let idleTime = 0
 let strapTime = 10
 let currentTile = -1
@@ -236,14 +237,26 @@ motion.onchange = () => {
   }
   else update(mode)
 }
-const decoded = still.decode().then(() => still.classList.add('decoded'))
-Promise.all([decoded, sheet.decode()]).then(() => {
-  const prepare = () => {
-    prepareTorso()
-    stage.classList.add('animated')
+function prepareScene(place) {
+  if (place === 'cave') return prepareCaveItems()
+  if (place === 'taihang') return prepareTaihangItems()
+  if (preparingAlpine) return
+  preparingAlpine = true
+  still.src = still.dataset.src
+  const decoded = still.decode().then(() => still.classList.add('decoded'))
+  if (low) {
+    decoded.catch(() => { preparingAlpine = false })
+    return
   }
-  setTimeout(prepare, 950)
-}).catch(() => stage.classList.remove('animated'))
+  sheet.src = '/gear/Strap.webp'
+  Promise.all([decoded, sheet.decode()]).then(() => {
+    setTimeout(() => {
+      prepareTorso()
+      stage.classList.add('animated')
+    }, 950)
+  }).catch(() => { preparingAlpine = false })
+}
+prepareScene(initialPlace)
 if (caveActive || taihangActive) update("ready")
 else if (motion.matches || low) freeze()
 else {
@@ -429,11 +442,15 @@ function showScene(startPlayback = true) {
   if (startPlayback) syncCave()
 }
 showScene()
-let switching = false
+let transition = 0
 for (const button of choices) {
   button.addEventListener('click',async () => {
-    if (switching) return
-    if (button.dataset.place === main.dataset.place) {
+    // A second tap during the fade supersedes the pending scene. Start playback
+    // in the new tap handler so mobile browsers retain the user gesture.
+    const changing = main.classList.contains('changing')
+    if (changing && button.getAttribute('aria-pressed') === 'true') return
+    prepareScene(button.dataset.place)
+    if (!changing && button.dataset.place === main.dataset.place) {
       if (caveActive && retryNeeded) retryPlayback()
       if (taihangActive) {
         document.querySelector('#dismiss').click()
@@ -442,7 +459,7 @@ for (const button of choices) {
       }
       return
     }
-    switching = true
+    const ticket = ++transition
     for (const choice of choices) choice.setAttribute('aria-pressed', String(choice === button))
     document.querySelector('#dismiss').click()
     main.classList.add('changing')
@@ -460,6 +477,7 @@ for (const button of choices) {
       playCave()
     }
     if (!motion.matches) await new Promise(resolve => setTimeout(resolve,330))
+    if (ticket !== transition) return
     caveActive = enteringCave
     taihangActive = button.dataset.place === 'taihang'
     if (caveActive || taihangActive) {
@@ -481,6 +499,5 @@ for (const button of choices) {
       }
     }
     main.classList.remove('changing')
-    switching = false
   })
 }

@@ -11,13 +11,15 @@ import HomeLoading from "../components/HomeLoading.astro";
   flush
 >
   <script is:inline slot="head">
-    // Start the original desktop texture alongside the globe module.
-    if (matchMedia("(pointer: fine)").matches && !navigator.connection?.saveData) {
+    // Reuse the measured limit on revisits without creating a second WebGL context.
+    if (matchMedia("(pointer: fine)").matches) {
+      let small = navigator.connection?.saveData;
+      try { small ||= sessionStorage.getItem("globe-4k-limit") === "1"; } catch {}
       const link = document.createElement("link");
       link.rel = "preload";
       link.as = "image";
       link.crossOrigin = "anonymous";
-      link.href = "/textures/earth-day-8k.jpg";
+      link.href = small ? "/textures/earth-day-4k.webp" : "/textures/earth-day-8k.jpg";
       document.head.append(link);
     }
     // On reload the browser can restore the atlas scroll offset while the

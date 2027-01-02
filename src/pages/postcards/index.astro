@@ -2,14 +2,14 @@
 import Base from "../../layouts/Base.astro";
 import "../../styles/postcard-type.css";
 import HomeLoading from "../../components/HomeLoading.astro";
-import { packs } from "../../data/postcard-packs.mjs";
 import { postcards } from "../../data/postcards.mjs";
 const first = postcards[0];
 ---
 
 <Base title="旅行明信片 · Midy's Adventure" description="选一张旅行明信片，等我写给你，或写几句话寄给我。" flush>
+  <link slot="head" rel="preload" as="image" href={first.fullImage} fetchpriority="high" />
   <HomeLoading postcards />
-  <main class="postcards" data-packs={JSON.stringify(packs.map(pack => pack.manifest))}>
+  <main class="postcards">
     <section class="desk" aria-label="挑选并寄送明信片">
       <div class="album">
         <figure>
@@ -144,7 +144,7 @@ const first = postcards[0];
   import { postcards } from "../../data/postcards.mjs";
   import { postcardApi } from "../../components/postcard-client.mjs";
 
-  import { preloadPostcards, setupAlbum } from "../../components/postcard-album.mjs";
+  import { createCoverLoader, setupAlbum } from "../../components/postcard-album.mjs";
   import { postmarks } from "../../data/postmarks";
   const stamp = document.querySelector<HTMLElement>(".postage .postmark")!;
   const previewStamp = stamp.cloneNode(true) as HTMLElement;
@@ -175,8 +175,23 @@ const first = postcards[0];
   const firstCard = postcards[0];
   syncStamp(firstCard);
   document.fonts.ready.then(fitCity);
-  const cache = new Map<string, HTMLImageElement>();
-  const selectedCover = setupAlbum(postcards, syncStamp, cache);
+  const loadCover = createCoverLoader();
+  let coverPending = false;
+  function warmNeighbors(card: typeof firstCard) {
+    const network = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection;
+    if (network?.saveData || document.hidden) return;
+    const index = postcards.indexOf(card);
+    for (const neighbor of [postcards[index - 1], postcards[index + 1]]) {
+      if (neighbor) void loadCover(neighbor, "low").catch(() => {});
+    }
+  }
+  const selectedCover = setupAlbum(postcards, (card: typeof firstCard) => {
+    syncStamp(card);
+    warmNeighbors(card);
+  }, loadCover, (pending: boolean) => {
+    coverPending = pending;
+    validate();
+  });
 
   const form = document.querySelector<HTMLFormElement>("#postcard-form")!;
   const status = document.querySelector("#form-status")!;
@@ -206,7 +221,7 @@ const first = postcards[0];
     writing.textContent = message.value;
     writing.classList.toggle("compact", message.value.length > 100);
     reverse.querySelector("em")!.textContent = author.value.trim() || "匿名旅人";
-    reverse.querySelectorAll(".signature time").forEach(time => {
+    reverse.querySelectorAll<HTMLTimeElement>(".signature time").forEach(time => {
       time.dateTime = today;
       time.textContent = today.replaceAll("-", ".");
     });
@@ -261,7 +276,7 @@ const first = postcards[0];
     email.setAttribute("aria-invalid", String(invalid));
     form.querySelector("#email-error")!.textContent = invalid ? "请检查邮箱 · Check email" : "";
     form.querySelector(".counter")!.textContent = message.value.length + " / 200";
-    send.disabled = kind === "request" ? !validEmail : !message.value.trim() || message.value.length > 200;
+    send.disabled = coverPending || (kind === "request" ? !validEmail : !message.value.trim() || message.value.length > 200);
   }
   function updateMode() {
     kind = form.querySelector<HTMLInputElement>('input[name="kind"]:checked')!.value;
@@ -274,7 +289,7 @@ const first = postcards[0];
       const fields = form.querySelector<HTMLElement>(`#${mode}-fields`)!;
       fields.hidden = kind !== mode;
       fields.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")
-        .forEach((field) => { field.disabled = fields.hidden; });
+        .forEach((field) => { field.disabled = !!fields.hidden; });
     }
     send.textContent = kind === "request" ? "申请明信片 · Request a postcard" : "寄出 · Post it";
     validate();
@@ -300,7 +315,7 @@ const first = postcards[0];
     const request = kind === "request";
     const card = selectedCover();
     const photo = receipt.querySelector("img")!;
-    photo.src = cache.get(card.id)!.src;
+    photo.src = front.src;
     photo.alt = card.scene;
     receipt.querySelector("figcaption")!.textContent = card.destination + " · " + card.title;
     setStampDate(todayInChina());
@@ -390,23 +405,24 @@ const first = postcards[0];
   main.inert = true;
   async function enterPage() {
     retry.hidden = true;
-    const complete = await preloadPostcards(JSON.parse(main.dataset.packs!), cache, (done, total) => {
-      progress.max = total;
-      progress.value = done;
-      detail.textContent = `Loading high-resolution postcards… ${done} / ${total}`;
-    });
-    if (!complete) {
-      detail.textContent = "Some postcards could not be loaded. Please try again.";
+    progress.max = 1;
+    progress.value = 0;
+    detail.textContent = "Loading high-resolution postcard…";
+    try {
+      const cover = await loadCover(firstCard);
+      front.src = cover.src;
+      await front.decode();
+    } catch {
+      detail.textContent = "The postcard could not be loaded. Please try again.";
       retry.hidden = false;
       return;
     }
-    const preview = document.querySelector<HTMLImageElement>("#cover-preview")!;
-    preview.src = cache.get(firstCard.id)!.src;
-    await preview.decode();
+    progress.value = 1;
     loader.hidden = true;
     delete document.documentElement.dataset.homeLoadingActive;
     document.querySelector(".site-header")?.removeAttribute("inert");
     main.inert = false;
+    warmNeighbors(firstCard);
     if (location.hash === "#write") {
       form.querySelector<HTMLInputElement>('[value="message"]')!.click();
       message.focus();

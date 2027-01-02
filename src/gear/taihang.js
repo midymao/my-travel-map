@@ -1,6 +1,5 @@
-import { attachItems } from './tracked-items.js'
+import { lazyItems } from './tracked-items.js'
 import { nano } from './cave-items.js'
-import motion from './taihang-motion.json'
 
 const root = document.querySelector('.taihang')
 const intro = document.querySelector('#taihang-intro')
@@ -22,7 +21,7 @@ const cards = {
   renegade: ['LOWA', 'Renegade EVO GTX MID'],
   nano
 }
-attachItems('taihang', root, idle, motion, cards, () => root.hasAttribute('data-rest'))
+export const prepareTaihangItems = lazyItems('taihang', root, idle, new URL('./taihang-motion.json', import.meta.url), cards, () => root.hasAttribute('data-rest'))
 
 function retry(show) {
   button.toggleAttribute('data-retry', show)

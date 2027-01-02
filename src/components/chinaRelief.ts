@@ -25,25 +25,19 @@ export async function mountAtlas(screen: MediaQueryList) {
   const entry=host.querySelector<HTMLButtonElement>(".atlas-open")!;
   const back=panel.querySelector<HTMLButtonElement>(".back")!;
   const fire=(event:string)=>globe.dispatchEvent(new Event("atlas-"+event));
-  // Keep the secondary map out of the globe's critical loading path.
-  if (!globe.dataset.homeReady) await new Promise<void>(resolve=>{
-    const observer=new MutationObserver(()=>{
-      if (globe.dataset.homeReady) { observer.disconnect();resolve(); }
-    });
-    observer.observe(globe,{attributes:true,attributeFilter:["data-home-ready"]});
-  });
   const mobile=matchMedia("(max-width:959px),(pointer:coarse)");
-  const snapshot=panel.querySelector<SVGImageElement>(".snapshot")!;
+  const snapshot=panel.querySelector<SVGImageElement & {decode?: () => Promise<void>}>(".snapshot")!;
   const variant=mobile.matches ? "mobile" : "desktop";
   snapshot.setAttribute("href",`/data/atlas-snapshot-${variant}.webp`);
   const decoded=snapshot.decode?.().then(()=>true,()=>false) ?? Promise.resolve(false);
   let atlas:Atlas;
   try {
-    const res=await fetch("/data/china-relief.json",{priority:"low"});
+    const res=await fetch("/data/china-relief.json",{priority:"low",signal:AbortSignal.timeout?.(15000)});
     if(!res.ok) throw Error(String(res.status));
     atlas=await res.json();
   } catch (e) {
     mounted=false;
+    window.addEventListener("online", () => void mountAtlas(screen), { once: true });
     console.warn("China relief unavailable",e);
     return;
   }

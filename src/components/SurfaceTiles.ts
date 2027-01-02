@@ -63,9 +63,9 @@ export class SurfaceTiles extends SlippyMapGlobe {
       // and background tiles use the same disk cache and in-flight requests.
       this.textureLoader = {
         load(url, onLoad, _progress, onError) {
-          const texture = new Texture();
+          const texture = new Texture<HTMLImageElement>();
           surface.loadImage!(url).then(image => {
-            texture.image = image; texture.needsUpdate = true; onLoad(texture);
+            texture.image = image; texture.needsUpdate = true; onLoad?.(texture);
           }, error => { texture.dispose(); onError?.(error); });
           return texture;
         },

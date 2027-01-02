@@ -2,19 +2,20 @@
 import type { ResidencePage } from '../data/residencePages';
 interface Props { page: ResidencePage }
 const { page } = Astro.props;
+const { heroImage } = page;
 ---
 
 <main class="residence-story" data-residence-story data-quotation-background={page.quotationBackground}>
   <section class="residence-hero" aria-labelledby="residence-title">
-    <div class:list={['hero-image', { 'is-empty': !page.heroImage, 'is-contained': page.heroImage?.fit === 'contain' }]}
-      style={page.heroImage?.opacity ? `--hero-opacity:${page.heroImage.opacity};--hero-mobile-opacity:${page.heroImage.opacity * .72}` : undefined}
-      aria-hidden={!page.heroImage ? 'true' : undefined}>
-      {page.heroImage && <img
-        src={`${page.heroImage.imageBase}-1600.webp`}
-        srcset={[800, 1200, 1600].map(width => `${page.heroImage.imageBase}-${width}.webp ${width}w`).join(', ')}
+    <div class:list={['hero-image', { 'is-empty': !heroImage, 'is-contained': heroImage?.fit === 'contain' }]}
+      style={heroImage?.opacity ? `--hero-opacity:${heroImage.opacity};--hero-mobile-opacity:${heroImage.opacity * .72}` : undefined}
+      aria-hidden={!heroImage ? 'true' : undefined}>
+      {heroImage && <img
+        src={`${heroImage.imageBase}-1600.webp`}
+        srcset={[800, 1200, 1600].map(width => `${heroImage.imageBase}-${width}.webp ${width}w`).join(', ')}
         sizes="(max-width: 760px) 80vw, (max-width: 1600px) 58vw, calc(8vw + 800px)"
-        alt={page.heroImage.alt}
-        style={`object-position:${page.heroImage.position ?? '50% 50%'};object-fit:${page.heroImage.fit ?? 'cover'};transform:scale(${page.heroImage.scale ?? 1});filter:brightness(${page.heroImage.brightness ?? 1}) contrast(${page.heroImage.contrast ?? 1})`}
+        alt={heroImage.alt}
+        style={`object-position:${heroImage.position ?? '50% 50%'};object-fit:${heroImage.fit ?? 'cover'};transform:scale(${heroImage.scale ?? 1});filter:brightness(${heroImage.brightness ?? 1}) contrast(${heroImage.contrast ?? 1})`}
         fetchpriority="high" />}
     </div>
     <div class="hero-inner">
@@ -245,6 +246,15 @@ const { page } = Astro.props;
     font-weight: 400;
     font-style: normal;
     font-display: swap;
+  }
+  /* Use the original face above for any future additions to the quotation. */
+  @font-face {
+    font-family: 'Ma Shan Zheng';
+    src: url('/fonts/MaShanZheng-Sichuan.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+    unicode-range: U+3002,U+4E00,U+4E07,U+4E5D,U+5165,U+51FA,U+5343,U+56FE,U+5929,U+5F00,U+6210,U+6237,U+753B,U+90FD,U+95E8,U+FF0C;
   }
   .quotation-sichuan { overflow: hidden; }
   .quotation-sichuan .quote-inner { min-height: 196px; padding-block: 48px; flex-direction: column; justify-content: center; gap: 22px; text-align: center; }

@@ -1,4 +1,22 @@
-export function attachItems(place,root,film,motion,cards,enabled=()=>true) {
+// Load only the selected site's mesh. Keep video playback in the original tap handler.
+export function lazyItems(place, root, film, url, cards, enabled) {
+  let pending
+  return function prepare() {
+    pending ??= fetch(url, {signal: AbortSignal.timeout?.(15000)})
+      .then(response => {
+        if (!response.ok) throw new Error('Missing hotspot data')
+        return response.json()
+      })
+      .then(motion => attachItems(place, root, film, motion, cards, enabled))
+      .catch(error => {
+        pending = undefined
+        console.warn('Could not load ' + place + ' hotspots', error)
+      })
+    return pending
+  }
+}
+
+function attachItems(place,root,film,motion,cards,enabled=()=>true) {
   const ns='http://www.w3.org/2000/svg'
   const svg=document.createElementNS(ns,'svg')
   svg.setAttribute('viewBox','0 0 720 1280')
@@ -77,11 +95,19 @@ export function attachItems(place,root,film,motion,cards,enabled=()=>true) {
     }
     film.requestVideoFrameCallback(next)
   }else{
-    const tick=()=>{
-      sync()
-      if(!film.paused)requestAnimationFrame(tick)
+    let frame
+    const stop=()=>{
+      cancelAnimationFrame(frame)
+      frame=undefined
     }
-    film.addEventListener('playing',tick)
+    const tick=()=>{
+      frame=undefined
+      sync()
+      if(!film.paused && !film.ended)frame=requestAnimationFrame(tick)
+    }
+    film.addEventListener('playing',()=>{stop();tick()})
+    for(const event of ['pause','ended','emptied','waiting']) film.addEventListener(event,stop)
+    if(!film.paused)tick()
   }
   for(const event of ['seeked','emptied','pause'])film.addEventListener(event,sync)
   reduced.addEventListener('change',sync)

@@ -1,5 +1,4 @@
-import { attachItems } from './tracked-items.js'
-import motion from './cave-motion.json'
+import { lazyItems } from './tracked-items.js'
 import './cave-items.css'
 
 const cards = {
@@ -11,5 +10,5 @@ const cards = {
 }
 const root=document.querySelector('.cave')
 const film=document.querySelector('#cave-film')
-attachItems('cave', root, film, motion, cards)
+export const prepareCaveItems = lazyItems('cave', root, film, new URL('./cave-motion.json', import.meta.url), cards)
 export const nano = cards.nano

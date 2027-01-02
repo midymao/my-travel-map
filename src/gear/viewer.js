@@ -1,15 +1,17 @@
 import * as THREE from 'three'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 
-async function decodeModel(id) {
+async function decodeModel(id, signal) {
   const files = id === 'renegade' ? ['renegade-0', 'renegade-1'] : ['talon-0']
   const parts = await Promise.all(files.map(async file => {
-    const response = await fetch('/gear/' + file + '.bin')
+    const response = await fetch('/gear/' + file + '.bin', { signal })
     if (!response.ok) throw new Error('Model download failed')
     return response.arrayBuffer()
   }))
+  signal.throwIfAborted?.()
   const stream = new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))
   const data = await new Response(stream).arrayBuffer()
+  signal.throwIfAborted?.()
   const {scene:model} = await new GLTFLoader().parseAsync(data,'')
   return model
 }
@@ -127,14 +129,30 @@ export function createViewer(host) {
     if(!reduced.matches)request=requestAnimationFrame(tick)
   }
   const cache=new Map()
-  function display(id){
-    if(!cache.has(id)){
-      cache.set(id,decodeModel(id).then(model=>prepare(model,id==='renegade')).catch(error=>{
-        cache.delete(id)
-        throw error
-      }))
-    }
-    return cache.get(id)
+  let pending
+  function cancelDownload(){
+    pending?.controller.abort()
+    pending = undefined
+  }
+  async function display(id){
+    if (pending?.id === id) return pending.promise
+    cancelDownload()
+    if (cache.has(id)) return cache.get(id)
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 90000)
+    const promise = decodeModel(id, controller.signal).then(model => {
+      if (controller.signal.aborted) throw new DOMException('Model loading cancelled', 'AbortError')
+      const prepared = prepare(model, id === 'renegade')
+      cache.set(id, prepared)
+      return prepared
+    }).finally(() => {
+      // If one segment failed, its sibling no longer has a consumer.
+      controller.abort()
+      clearTimeout(timeout)
+      if (pending?.controller === controller) pending = undefined
+    })
+    pending = { id, controller, promise }
+    return promise
   }
   function show(id,model){
     pivot.clear()
@@ -148,5 +166,5 @@ export function createViewer(host) {
     if(active)tick(performance.now())
     renderer.domElement.hidden=!active
   }
-  return {display,show,animate}
+  return {display,show,animate,cancelDownload}
 }

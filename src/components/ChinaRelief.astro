@@ -235,9 +235,17 @@
   const screen = matchMedia("screen");
   const start = async () => {
     if (!screen.matches) return;
-    const { mountAtlas } = await import("./chinaRelief");
-    await mountAtlas(screen);
+    try {
+      const { mountAtlas } = await import("./chinaRelief");
+      await mountAtlas(screen);
+    } catch (error) {
+      console.warn("China relief unavailable", error);
+    }
   };
-  screen.addEventListener("change",start);
-  void start();
+  function whenReady() {
+    if (document.querySelector("[data-globe-root]")?.hasAttribute("data-home-ready")) void start();
+    else document.addEventListener("home-ready", start, { once: true });
+  }
+  screen.addEventListener("change", whenReady);
+  whenReady();
 </script>

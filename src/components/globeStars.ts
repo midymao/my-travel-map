@@ -8,8 +8,8 @@ export function createGlobeStars() {
     return seed / 4294967296;
   }
 
-  const positions = [];
-  const properties = [];
+  const positions: number[] = [];
+  const properties: number[] = [];
   const turn = Math.PI * 2;
   function addPoint(angle: number, y: number, brightness: number, size = 0) {
     const radius = Math.sqrt(1 - y * y);

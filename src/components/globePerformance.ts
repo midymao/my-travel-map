@@ -31,12 +31,13 @@ function createGpuSampler(gl: WebGL2RenderingContext) {
     GPU_DISJOINT_EXT: number;
   } | null;
   if (!ext) return;
+  const { GPU_DISJOINT_EXT } = ext;
   const pending: { query: WebGLQuery; values: number[] }[] = [];
   let frames = 0;
 
   function collect(finishing = false) {
     if (!pending.length) return;
-    const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT);
+    const disjoint = gl.getParameter(GPU_DISJOINT_EXT);
     while (pending.length) {
       const { query, values } = pending[0];
       const ready = !disjoint && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE);
@@ -109,7 +110,8 @@ export function installGlobePerformance(
     tiles: Record<TileWork, TimedWork[]>;
     longFrames: LongFrame[];
   } | undefined;
-  const gpu = createGpuSampler(renderer.getContext());
+  const context = renderer.getContext();
+  const gpu = context instanceof WebGL2RenderingContext ? createGpuSampler(context) : undefined;
   const observer = typeof PerformanceObserver !== "undefined" &&
     PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
     ? new PerformanceObserver(list => recording?.longFrames.push(...list.getEntries() as LongFrame[]))
