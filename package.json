@@ -6,6 +6,7 @@
     "node": ">=22.23.4"
   },
   "scripts": {
+    "check": "astro check",
     "test": "node --test tests/*.test.mjs",
     "dev": "astro dev",
     "build": "astro build",
@@ -22,6 +23,12 @@
     "topojson-client": "^3.1.0"
   },
   "devDependencies": {
-    "heic-decode": "^2.1.0"
+    "@astrojs/check": "0.9.12",
+    "@types/d3-geo": "3.1.1",
+    "@types/node": "24.19.5",
+    "@types/three": "0.186.0",
+    "@types/topojson-client": "3.1.5",
+    "heic-decode": "^2.1.0",
+    "typescript": "6.0.3"
   }
 }
