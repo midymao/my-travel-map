@@ -1,5 +1,5 @@
 import { mapJSON, mapResource } from "./mapResources";
-import { takePhoto } from "./cityPhotos";
+import { loadPhoto } from "./cityPhotos";
 import Globe from "globe.gl";
 import { setupPhotoTilt } from "./photoTilt.mjs";
 import type { PlaceImage } from "../data/placeImages";
@@ -1115,28 +1115,22 @@ async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
   let departing: HTMLElement | undefined;
   // Reuse one decode for intent, first display and repeat visits.
   const sceneImageLimit = coarse ? 6 : 10;
-  const sceneImages = new Map<string, {image:HTMLImageElement;ready:boolean;done:Promise<void>}>();
-  function scenePhoto(city: City,foreground=false){
-    const source = city.image?.src;
-    if (!source) throw new Error("Missing city image");
-    const existing=sceneImages.get(city.id);
-    if(existing){
-      if(foreground)existing.image.fetchPriority="high";
-      sceneImages.delete(city.id);
-      sceneImages.set(city.id,existing);
+  const sceneImages = new Map<string, ReturnType<typeof loadPhoto>>();
+  function scenePhoto(city: City, foreground = false) {
+    const source = city.image!.src;
+    const existing = sceneImages.get(source);
+    if (existing) {
+      if (foreground) existing.image.fetchPriority = "high";
+      sceneImages.delete(source);
+      sceneImages.set(source, existing);
       return existing;
     }
-    const image=takePhoto(source);
-    image.fetchPriority=foreground?"high":"low";
-    const entry={image,ready:false,done:Promise.resolve()};
-    entry.done=image.decode().catch(()=>{
-      image.src=source + "?v=20261227";
-      return image.decode();
-    }).then(()=>{entry.ready=true}).catch(()=>{
-      if(sceneImages.get(city.id)===entry)sceneImages.delete(city.id);
+    const entry = loadPhoto(source, foreground);
+    sceneImages.set(source, entry);
+    void entry.done.then(() => {
+      if (!entry.ready && sceneImages.get(source) === entry) sceneImages.delete(source);
     });
-    sceneImages.set(city.id,entry);
-    if(sceneImages.size>sceneImageLimit)sceneImages.delete(sceneImages.keys().next().value!);
+    if (sceneImages.size > sceneImageLimit) sceneImages.delete(sceneImages.keys().next().value!);
     return entry;
   }
   const firstStop=(country: Country)=>country.cities.find(city=>city.id==="sydney")??country.cities[0];
@@ -1237,7 +1231,7 @@ async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
   photo.addEventListener("dragstart", e => e.preventDefault());
   photo.addEventListener("pointerdown", e => {
     suppressTap = false;
-    if (!touchScene() || (sceneCountry?.cities.length ?? 0) < 2 || !e.isPrimary || e.button !== 0) return;
+    if (!currentStop || !touchScene() || (sceneCountry?.cities.length ?? 0) < 2 || !e.isPrimary || e.button !== 0) return;
     swipe = {id:e.pointerId,x:e.clientX,y:e.clientY,start:e.timeStamp,width:photo.clientWidth,fraction:0};
     photo.setPointerCapture(e.pointerId);
   });
@@ -1291,13 +1285,19 @@ async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
       swipeAnimation?.cancel();
     }
     const from = `translateX(${fraction*83}%) rotate(${fraction*6}deg)`;
-    if (commit && !reduceMotion && print.childElementCount && sceneImages.get(adjacentStop(delta).id)?.ready) {
+    const destination = commit ? adjacentStop(delta) : undefined;
+    const nextImage = destination?.image && sceneImages.get(destination.image.src);
+    if (nextImage?.ready && !reduceMotion && print.childElementCount) {
       departing?.remove();
       const outgoing = print.cloneNode(false) as HTMLElement;
       departing = outgoing;
       outgoing.append(...print.childNodes);
       outgoing.setAttribute("aria-hidden","true");
       outgoing.style.animation = "none";
+      // Keep the outgoing print at its own dimensions across portrait/landscape changes.
+      outgoing.style.width = print.offsetWidth + "px";
+      outgoing.style.height = print.offsetHeight + "px";
+      outgoing.style.margin = "auto";
       photo.append(outgoing);
       const exit = outgoing.animate([
         {transform:from,opacity:1},
@@ -1309,7 +1309,7 @@ async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
       };
     }
     clearSwipe();
-    if (commit) selectStop(adjacentStop(delta), Math.sign(delta));
+    if (destination) selectStop(destination, Math.sign(delta));
     else if (next && !reduceMotion) swipeAnimation = print.animate([{transform:from},{transform:"rotate(-1deg)"}],{duration:180,easing:"ease-out"});
   });
   photo.addEventListener("pointercancel", clearSwipe);
@@ -1318,11 +1318,31 @@ async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
     suppressTap = false;
   });
   function selectStop(city: City, swipeDirection = 0) {
-    if (currentStop === city.id) return;
-    const changingStop = !!currentStop;
-    const animateStop = changingStop && touchScene() && !reduceMotion && framing === 1;
     const request = ++sceneRequest;
+    if (currentStop === city.id && print.dataset.state !== "error") {
+      photo.removeAttribute("aria-busy");
+      prioritisePhoto();
+      return;
+    }
+    const entry = city.image && scenePhoto(city, true);
+    if (entry && !entry.ready) {
+      photo.setAttribute("aria-busy", "true");
+      prioritisePhoto(entry.done);
+      void entry.done.then(() => {
+        if (request === sceneRequest) showStop(city, swipeDirection, request, entry);
+      });
+      return;
+    }
+    prioritisePhoto();
+    showStop(city, swipeDirection, request, entry);
+  }
+
+  // Commit the caption, link, pin, aspect ratio and image in the same frame.
+  function showStop(city: City, swipeDirection: number, request: number, entry?: ReturnType<typeof scenePhoto> | null) {
+    photo.removeAttribute("aria-busy");
+    const animateStop = !!currentStop && touchScene() && !reduceMotion && framing === 1;
     currentStop = city.id;
+    print.style.visibility = "";
     const english = city.id.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
     story.querySelector("strong")!.textContent = english;
     story.querySelector(".caption span")!.textContent = city.title;
@@ -1334,16 +1354,12 @@ async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
     photo.setAttribute("aria-label", "进入" + city.title);
     exhibit.querySelectorAll<HTMLButtonElement>("button").forEach(button =>
       button.setAttribute("aria-pressed", String(button.dataset.stop === city.id)));
-    if (!city.image) {
-      prioritisePhoto();
+    if (!city.image || !entry) {
       delete print.dataset.state;
-      photo.removeAttribute("aria-busy");
       print.replaceChildren();
-      if (changingStop) positionStops();
+      positionStops();
       return;
     }
-    const entry=scenePhoto(city,true);
-    prioritisePhoto(entry.ready ? undefined : entry.done);
     const image=entry.image;
     const ratio = String(city.image.ratio);
     photo.style.setProperty("--photo-ratio",ratio);
@@ -1351,34 +1367,23 @@ async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
     image.alt = city.image.alt;
     image.style.objectPosition = city.image.position;
     image.fetchPriority = "high";
-    if (!entry.ready) {
-      photo.setAttribute("aria-busy","true");
-    }
     if (swipeDirection && !reduceMotion) {
       swipeAnimation = print.animate([
         {transform:"scale(.96) rotate(0deg)"},
         {transform:"scale(1) rotate(-1deg)"}
       ],{duration:245,easing:"cubic-bezier(.2,.75,.2,1)"});
     }
-    const display = () => {
-      if (request !== sceneRequest || currentStop !== city.id) return;
-      photo.removeAttribute("aria-busy");
-      if (!entry.ready) {
-        print.dataset.state = "error";
-        print.textContent = "照片加载失败，点击查看城市";
-        return;
-      }
+    if (!entry.ready) {
+      print.dataset.state = "error";
+      print.textContent = "照片加载失败，点击查看城市";
+    } else {
       const waiting = !print.childElementCount;
       delete print.dataset.state;
       print.replaceChildren(image);
       if (waiting && !reduceMotion) image.animate([{opacity:.6},{opacity:1}],{duration:140,easing:"ease-out"});
       void warmNeighbours(request,swipeDirection);
-    };
-    if(entry.ready)display();
-    else void entry.done.then(display);
-    // The flight projects the first stop before the card appears. Reading its
-    // new layout here would force a synchronous reflow on the click.
-    if (changingStop) positionStops(animateStop);
+    }
+    positionStops(animateStop);
     if (!touchScene() && !reduceMotion && framing === 1) route.animate([{strokeDashoffset:1},{strokeDashoffset:0}],{duration:400});
   }
   function populateScene(country: Country) {
@@ -1388,7 +1393,17 @@ async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
     departing?.remove();
     swipeAnimation?.cancel();
     sceneCountry = country;
+    ++sceneRequest;
     currentStop = "";
+    photo.removeAttribute("aria-busy");
+    photo.removeAttribute("href");
+    photo.removeAttribute("aria-label");
+    photo.style.removeProperty("--photo-ratio");
+    story.removeAttribute("data-portrait");
+    story.querySelector(".caption strong")!.textContent = "";
+    story.querySelector(".caption span")!.textContent = "";
+    delete print.dataset.state;
+    print.style.visibility = "hidden";
     markers.clear();
     stopPoints.length = 0;
     exhibit.querySelector(".markers")!.replaceChildren();
@@ -1792,6 +1807,19 @@ async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
     root.dataset.introState = "complete";
     // A selected destination's flight can keep the background queue paused.
     setTimeout(() => { void startBackground(); }, 500);
+    if (!connection?.saveData && !["slow-2g", "2g"].includes(connection?.effectiveType ?? "")) {
+      void warmCountries();
+    }
+  }
+  async function warmCountries() {
+    // Keep speculative downloads behind user selections and the initial map.
+    for (const country of countries) {
+      const city = firstStop(country);
+      if (!city?.image) continue;
+      if (!await waitForPreloadIdle(backgroundAbort.signal, () => document.hidden)) return;
+      if (sceneCountry) return;
+      await scenePhoto(city).done;
+    }
   }
   function enterHome() {
     if (entered) return;

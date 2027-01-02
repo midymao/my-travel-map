@@ -899,7 +899,6 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
 
 <script>
   import { paintCollage } from "./collage";
-  import { preparePhotos } from "./cityPhotos";
   // A failed dynamic import can remain cached for the lifetime of the document.
   async function loadModule<T>(name: string, load: () => Promise<T>): Promise<T> {
     try {
@@ -923,17 +922,20 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
 
   let stage = "背景拼图";
   async function start() {
-    await paintCollage();
+    const collage = paintCollage();
     stage = "地球脚本";
-    const globe = await loadModule("homeWorld", () => import("./homeWorld"));
+    const [globe, atlas] = await Promise.all([
+      loadModule("homeWorld", () => import("./homeWorld")),
+      loadModule("chinaRelief", () => import("./chinaRelief")).catch(error => {
+        stage = "中国地图脚本";
+        throw error;
+      }),
+      collage,
+    ]);
     stage = "地球初始化";
     await globe.startWorld(async () => {
-      stage = "中国地图脚本";
-      const atlas = await loadModule("chinaRelief", () => import("./chinaRelief"));
       stage = "中国地图初始化";
-      const mounted = atlas.mountAtlas(matchMedia("screen"));
-      const photos = preparePhotos().catch(error => console.warn("[home] photos", error));
-      await Promise.all([mounted, photos]);
+      await atlas.mountAtlas(matchMedia("screen"));
       stage = "地球绘制";
     });
   }

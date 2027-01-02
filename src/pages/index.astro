@@ -12,6 +12,10 @@ import HomeLoading from "../components/HomeLoading.astro";
   flush
 >
   <CollageHead slot="head" />
+  <link slot="head" rel="preload" as="image" media="(pointer: coarse)" href="/textures/earth-day-4k.webp" />
+  <link slot="head" rel="preload" as="fetch" crossorigin="anonymous" href="/data/home-countries.json" />
+  <link slot="head" rel="preload" as="fetch" crossorigin="anonymous" href="/data/china-provinces.geo.json" />
+  <link slot="head" rel="preload" as="fetch" crossorigin="anonymous" href="/data/china-relief.json" />
   <script is:inline slot="head">
     // On reload the browser can restore the atlas scroll offset while the
     // journey is still only one screen tall, leaving it midway through the fade.

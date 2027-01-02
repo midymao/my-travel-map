@@ -1,49 +1,30 @@
-import type { PlaceImage } from "../data/placeImages";
-
-interface Stop { id: string; image: PlaceImage | null }
-const prepared = new Map<string, HTMLImageElement>();
 const mobile = matchMedia("(max-width: 760px), (pointer: coarse)").matches;
+const version = "?v=20261227";
 
-function newPhoto(source: string) {
+async function decode(image: HTMLImageElement, url: string) {
+  image.src = url;
+  let timer: number | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error("Photo timeout")), 8000);
+  });
+  try {
+    await Promise.race([image.decode(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The same request serves preloading, drag previews and the visible card.
+export function loadPhoto(source: string, foreground: boolean) {
   const image = new Image();
   image.decoding = "async";
-  image.fetchPriority = "low";
+  image.fetchPriority = foreground ? "high" : "low";
   const folder = mobile ? "_mobile" : "_cards";
-  image.src = source.replace("/places/", "/places/" + folder + "/").replace(/\.[^./]+$/, ".webp") + "?v=20261227";
-  return image;
-}
-
-export function takePhoto(source: string) {
-  const image = prepared.get(source) ?? newPhoto(source);
-  prepared.delete(source);
-  return image;
-}
-
-export async function preparePhotos() {
-  const root = document.querySelector<HTMLElement>("[data-globe-root]")!;
-  const countries: { cities: Stop[] }[] = JSON.parse(root.dataset.countries!);
-  const first = new Set(countries.map(({cities}) => cities.find(c => c.id === "sydney") ?? cities[0]));
-  const queue = countries.flatMap(c => c.cities).filter(c => c.image)
-    .sort((a,b) => Number(first.has(b)) - Number(first.has(a)));
-  async function worker() {
-    while (queue.length) {
-      const city = queue.shift()!;
-      const src = city.image!.src;
-      const image = newPhoto(src);
-      prepared.set(src, image);
-      try {
-        if (first.has(city)) await image.decode();
-        else if (!image.complete) await new Promise<void>(resolve => {
-          image.onload = image.onerror = () => resolve();
-        });
-      } catch {
-        prepared.delete(src);
-      }
-    }
-  }
-  // Count navigation, collage and script time toward the ten-second budget.
-  await Promise.race([
-    Promise.all(Array.from({length: mobile ? 2 : 4}, worker)),
-    new Promise(resolve => setTimeout(resolve, Math.max(0, 9400 - performance.now())))
-  ]);
+  const variant = source.replace("/places/", "/places/" + folder + "/").replace(/\.[^./]+$/, ".webp");
+  const entry = { image, ready: false, done: Promise.resolve() };
+  entry.done = decode(image, variant + version)
+    .catch(() => decode(image, source + version))
+    .then(() => { entry.ready = true; })
+    .catch(() => { image.removeAttribute("src"); });
+  return entry;
 }
