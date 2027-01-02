@@ -166,7 +166,7 @@ function revealHome() {
   }
 }
 
-async function init(root: HTMLElement, ready: Promise<unknown>) {
+async function init(root: HTMLElement, prepareEntry: () => Promise<unknown>) {
   const el = root.querySelector<HTMLElement>("[data-globe-canvas]")!;
   const mapMode = root.querySelector<HTMLButtonElement>("[data-map-mode]");
   const mapControlRow = root.querySelector<HTMLElement>(".map-control-row");
@@ -292,10 +292,26 @@ async function init(root: HTMLElement, ready: Promise<unknown>) {
   // 先创建渲染器，按真实 GPU 上限选择贴图尺寸。
   // The camera owns the intro. Scaling just the sphere would leave the
   // independently rendered borders floating in space on the first frame.
-  const world = new Globe(el, { animateIn: false })
-    .width(el.clientWidth)
-    .height(el.clientHeight)
-    .backgroundColor("rgba(0,0,0,0)");
+  function createWorld(recovering: boolean) {
+    return new Globe(el, {
+      animateIn: false,
+      ...(recovering ? { rendererConfig: { antialias: false } } : {}),
+    }).width(el.clientWidth).height(el.clientHeight)
+      .backgroundColor("rgba(0,0,0,0)");
+  }
+  let world: ReturnType<typeof createWorld>;
+  try {
+    world = createWorld(false);
+  } catch (error) {
+    console.warn("[globe] Retrying renderer creation", error);
+    el.replaceChildren();
+    await new Promise(resolve => setTimeout(resolve, 450));
+    try {
+      world = createWorld(true);
+    } catch (cause) {
+      throw new Error("WebGL", { cause });
+    }
+  }
   // No default globe frames behind the loading screen during asset fetches.
   world.pauseAnimation();
   const renderer = world.renderer();
@@ -1843,7 +1859,7 @@ async function init(root: HTMLElement, ready: Promise<unknown>) {
   }
 
   loadStage("Preparing maps and city photographs…");
-  await ready;
+  await prepareEntry();
   // Let ResizeObserver apply the portrait projection before the first draw.
   // A resize after resumeAnimation would clear the newly revealed canvas.
   if (coarse) {
@@ -1872,6 +1888,6 @@ async function init(root: HTMLElement, ready: Promise<unknown>) {
   }
 }
 
-export async function startWorld(ready: Promise<unknown>) {
-  if (root) await init(root, ready);
+export async function startWorld(prepareEntry: () => Promise<unknown>) {
+  if (root) await init(root, prepareEntry);
 }

@@ -900,16 +900,47 @@ const countries = [...groups.values()].map(c => ({...c, english:displayNames[c.c
 <script>
   import { paintCollage } from "./collage";
   import { preparePhotos } from "./cityPhotos";
+  // A failed dynamic import can remain cached for the lifetime of the document.
+  async function loadModule<T>(name: string, load: () => Promise<T>): Promise<T> {
+    try {
+      return await load();
+    } catch (error) {
+      console.warn("[home]", name, error);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const message = error instanceof Error ? error.message : "";
+      const url = message.match(/https?:[^\s]+/)?.[0];
+      if (url) {
+        const src = new URL(url);
+        if (src.origin === location.origin && src.pathname.startsWith("/_astro/" + name + ".")
+          && src.pathname.endsWith(".js")) {
+          src.searchParams.set("retry", String(Date.now()));
+          return import(/* @vite-ignore */ src.href);
+        }
+      }
+      return load();
+    }
+  }
+
+  let stage = "背景拼图";
   async function start() {
     await paintCollage();
-    const atlas = import("./chinaRelief").then(module => module.mountAtlas(matchMedia("screen")));
-    const globe = import("./homeWorld");
-    const ready = Promise.all([preparePhotos(), atlas]);
-    await Promise.all([ready, globe.then(world => world.startWorld(ready))]);
+    stage = "地球脚本";
+    const globe = await loadModule("homeWorld", () => import("./homeWorld"));
+    stage = "地球初始化";
+    await globe.startWorld(async () => {
+      stage = "中国地图脚本";
+      const atlas = await loadModule("chinaRelief", () => import("./chinaRelief"));
+      stage = "中国地图初始化";
+      const mounted = atlas.mountAtlas(matchMedia("screen"));
+      const photos = preparePhotos().catch(error => console.warn("[home] photos", error));
+      await Promise.all([mounted, photos]);
+      stage = "地球绘制";
+    });
   }
   start().catch(error => {
-    console.error(error);
-    document.querySelector("[data-load-detail]")!.textContent = "地图加载失败，请重试";
+    if (error instanceof Error && error.message === "WebGL") stage = "WebGL";
+    console.error("[home]", stage, error);
+    document.querySelector("[data-load-detail]")!.textContent = stage + "失败，请重试";
     document.querySelector<HTMLButtonElement>("[data-load-retry]")!.hidden = false;
   });
 </script>

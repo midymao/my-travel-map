@@ -43,7 +43,7 @@ export async function preparePhotos() {
   }
   // Count navigation, collage and script time toward the ten-second budget.
   await Promise.race([
-    Promise.all(Array.from({length: 4}, worker)),
+    Promise.all(Array.from({length: mobile ? 2 : 4}, worker)),
     new Promise(resolve => setTimeout(resolve, Math.max(0, 9400 - performance.now())))
   ]);
 }
